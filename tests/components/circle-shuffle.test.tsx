@@ -304,4 +304,30 @@ describe('Circle Shuffle (1-Phone Mode)', () => {
       vi.advanceTimersByTime(600_000);
     });
   });
+
+  it('renders only Home without Back when backHref is omitted', () => {
+    render(<CircleShuffleGame />);
+
+    expect(screen.getByRole('link', { name: /^home$/i })).toHaveAttribute('href', '/');
+    expect(screen.queryByRole('link', { name: /back/i })).toBeNull();
+  });
+
+  it('renders Back alongside Home during setup when backHref is provided and hides Back once live', async () => {
+    const user = userEvent.setup({
+      advanceTimers: (ms) => vi.advanceTimersByTime(ms),
+    });
+
+    render(<CircleShuffleGame backHref="/?step=mode&mode=circle_shuffle" />);
+
+    expect(screen.getByRole('link', { name: /back/i })).toHaveAttribute(
+      'href',
+      '/?step=mode&mode=circle_shuffle',
+    );
+    expect(screen.getByRole('link', { name: /^home$/i })).toHaveAttribute('href', '/');
+
+    await user.click(screen.getByRole('button', { name: /start round/i }));
+
+    expect(screen.queryByRole('link', { name: /back/i })).toBeNull();
+    expect(screen.getByRole('link', { name: /^home$/i })).toHaveAttribute('href', '/');
+  });
 });

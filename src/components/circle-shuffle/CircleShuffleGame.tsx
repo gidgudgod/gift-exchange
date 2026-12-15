@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
+  ArrowLeft,
   Pause,
   Play,
   RotateCcw,
@@ -30,6 +31,7 @@ import { CIRCLE_SHUFFLE_PROMPTS } from '@/lib/content';
 
 export interface CircleShuffleGameProps {
   secretDurationResolver?: (preset: DurationPresetId) => number;
+  backHref?: string;
 }
 
 type GamePhase = 'setup' | 'live' | 'finale';
@@ -42,7 +44,7 @@ const FALLBACK_PROMPT = CIRCLE_SHUFFLE_PROMPTS[0] ?? 'Pass 1 to the left!';
 /**
  * Standalone 1-phone Circle Shuffle mode with secret randomized round timing and Web Audio buzzer.
  */
-export function CircleShuffleGame({ secretDurationResolver }: CircleShuffleGameProps) {
+export function CircleShuffleGame({ secretDurationResolver, backHref }: CircleShuffleGameProps) {
   const [phase, setPhase] = useState<GamePhase>('setup');
   const [durationPreset, setDurationPreset] = useState<DurationPresetId>('standard');
   const [pacePreset, setPacePreset] = useState<PacePresetId>('normal');
@@ -281,12 +283,23 @@ export function CircleShuffleGame({ secretDurationResolver }: CircleShuffleGameP
         <span className="text-[17px] sm:text-[18px] font-bold tracking-[-0.015em] text-ink">
           Gift Exchange
         </span>
-        <Link
-          href="/"
-          className="min-h-11 inline-flex items-center justify-center rounded-2xl border-2 border-ink px-4 py-2 text-[13px] font-semibold leading-[1.2] tracking-[0.02em] text-ink hover:bg-sand transition-colors duration-100"
-        >
-          Home
-        </Link>
+        <div className="flex items-center gap-2">
+          {phase === 'setup' && backHref ? (
+            <Link
+              href={backHref}
+              className="min-h-11 inline-flex items-center justify-center gap-1.5 rounded-2xl border-2 border-ink px-4 py-2 text-[13px] font-semibold leading-[1.2] tracking-[0.02em] text-ink hover:bg-sand transition-colors duration-100"
+            >
+              <ArrowLeft className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
+              <span>Back</span>
+            </Link>
+          ) : null}
+          <Link
+            href="/"
+            className="min-h-11 inline-flex items-center justify-center rounded-2xl border-2 border-ink px-4 py-2 text-[13px] font-semibold leading-[1.2] tracking-[0.02em] text-ink hover:bg-sand transition-colors duration-100"
+          >
+            Home
+          </Link>
+        </div>
       </header>
 
       {phase === 'setup' ? (
