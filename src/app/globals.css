@@ -40,8 +40,10 @@
   --radius-surface: 16px;
   --radius-badge: 24px;
   --radius-pill: 9999px;
+}
 
-  /* Spacing (8px base) */
+/* Custom spacing tokens kept outside @theme so they don't override Tailwind v4 container/max-w-* sizes */
+:root {
   --spacing-xs: 8px;
   --spacing-sm: 12px;
   --spacing-md: 16px;

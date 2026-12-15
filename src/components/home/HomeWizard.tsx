@@ -27,7 +27,6 @@ const MAX_ROOM_NAME_LENGTH = 60;
 
 interface WelcomeOption {
   id: MenuIntent;
-  tag: string;
   title: string;
   description: string;
   restClass: string;
@@ -36,7 +35,6 @@ interface WelcomeOption {
 const WELCOME_OPTIONS: readonly WelcomeOption[] = [
   {
     id: 'host',
-    tag: '01–04',
     title: 'Host / Start a Game',
     description:
       'Set up a QR-code room (01–03) or launch instant 1-phone Circle Shuffle (04).',
@@ -44,7 +42,6 @@ const WELCOME_OPTIONS: readonly WelcomeOption[] = [
   },
   {
     id: 'join',
-    tag: 'CODE',
     title: 'Join a Room',
     description:
       "Enter a 4-letter room code from your host's screen to join the party.",
@@ -152,16 +149,15 @@ function WelcomeStep({
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-medium tabular-nums">{option.tag}</span>
+                  <p className="font-sans font-semibold text-xl leading-[1.2] tracking-[-0.02em]">
+                    {option.title}
+                  </p>
                   {isSelected ? (
-                    <span className="rounded-full bg-ink text-bone-cream px-2.5 py-0.5 text-xs font-semibold">
+                    <span className="shrink-0 rounded-full bg-ink text-bone-cream px-2.5 py-0.5 text-xs font-semibold">
                       Selected
                     </span>
                   ) : null}
                 </div>
-                <p className="font-sans font-semibold text-xl leading-[1.2] tracking-[-0.02em]">
-                  {option.title}
-                </p>
                 <p className="text-sm leading-[1.38] text-charcoal">{option.description}</p>
               </button>
             );
