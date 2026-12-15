@@ -3,10 +3,10 @@
 import Link from 'next/link';
 import { ChainSpinView } from '@/components/modes/ChainSpinView';
 import { MysteryBoxView } from '@/components/modes/MysteryBoxView';
+import { ScratchTradeView } from '@/components/modes/ScratchTradeView';
 import { JoinOrReclaimView } from '@/components/room/JoinOrReclaimView';
 import { LobbyView } from '@/components/room/LobbyView';
 import { ROOM_MODE_MAP } from '@/components/room/mode-meta';
-import { HandoffCard } from '@/components/ui/HandoffCard';
 import { ToastBanner } from '@/components/ui/ToastBanner';
 import { useRoomPoll } from '@/hooks/useRoomPoll';
 
@@ -76,7 +76,13 @@ export function RoomClient({ roomCode }: RoomClientProps) {
       </header>
 
       <main className={`mx-auto w-full ${containerWidthClass} px-4 pt-2 pb-12 space-y-6`}>
-        {notice ? <ToastBanner message={notice} tone="info" onDismiss={clearNotice} /> : null}
+        {notice ? (
+          <ToastBanner
+            message={notice}
+            tone={notice.includes("swap can't be completed") ? 'warning' : 'info'}
+            onDismiss={clearNotice}
+          />
+        ) : null}
         {errorMessage && status !== 'error' ? (
           <ToastBanner message={errorMessage} tone="error" />
         ) : null}
@@ -158,39 +164,8 @@ export function RoomClient({ roomCode }: RoomClientProps) {
             <ChainSpinView state={state} onAction={runAction} actionBusy={actionBusy} />
           ) : state.mode === 'mystery_box' ? (
             <MysteryBoxView state={state} onAction={runAction} actionBusy={actionBusy} />
-          ) : state.phase === 'finished' ? (
-            <section className="space-y-6">
-              <div className={`rounded-2xl p-5 space-y-1.5 ${modeMeta?.chapterClass ?? 'bg-sand text-ink'}`}>
-                <p className="font-mono text-xs font-medium tabular-nums">
-                  {modeMeta?.index ?? '00'} · {modeMeta?.title ?? 'Round Complete'}
-                </p>
-                <h1 className="font-display font-bold text-[clamp(1.75rem,6vw,2.5rem)] leading-[1.08] tracking-[-0.025em] break-words">
-                  {state.roomName}
-                </h1>
-              </div>
-
-              <HandoffCard
-                handoff={state.handoff}
-                isHost={state.me.isHost}
-                isPlaying={state.me.isPlaying}
-                onPlayAgain={() => void runAction({ type: 'play_again' })}
-                playAgainLoading={actionBusy}
-              />
-            </section>
           ) : (
-            <section className="space-y-4">
-              <div className={`rounded-2xl p-5 space-y-2 ${modeMeta?.chapterClass ?? 'bg-sand text-ink'}`}>
-                <p className="font-mono text-xs font-medium tabular-nums">
-                  {modeMeta?.index ?? '00'} · {modeMeta?.title ?? 'Game Live'}
-                </p>
-                <h1 className="font-display font-bold text-[clamp(1.75rem,6vw,2.5rem)] leading-[1.08] tracking-[-0.025em] break-words">
-                  {state.roomName}
-                </h1>
-                <p className="text-base leading-[1.38]">
-                  Round in progress with {state.activePlayerCount} active players.
-                </p>
-              </div>
-            </section>
+            <ScratchTradeView state={state} onAction={runAction} actionBusy={actionBusy} />
           )
         ) : null}
       </main>

@@ -642,7 +642,7 @@ describe('ChainSpinView and MysteryBoxView', () => {
     expect(within(grid).getByText(/brought by alex · won by cara/i)).toBeInTheDocument();
   });
 
-  it('supports optional Golden Swap Keep It, host picking rescue, waiting states, and Scratch & Trade placeholder preservation', async () => {
+  it('supports optional Golden Swap Keep It, host picking rescue, waiting states, and Scratch & Trade mode delegation', async () => {
     const user = userEvent.setup();
     const onAction = vi.fn().mockResolvedValue(true);
 
@@ -736,7 +736,7 @@ describe('ChainSpinView and MysteryBoxView', () => {
     await user.click(screen.getByRole('button', { name: /keep it/i }));
     expect(onAction).toHaveBeenCalledWith({ type: 'golden_swap', decision: 'keep' });
 
-    // Unused rerender reference check: verify RoomClient preserves Scratch & Trade playing placeholder
+    // Verify RoomClient routes mode: 'scratch_trade' to ScratchTradeView (waiting state when scratchTrade is null)
     expect(rerender).toBeDefined();
     cleanup();
     localStorage.setItem(
@@ -758,7 +758,7 @@ describe('ChainSpinView and MysteryBoxView', () => {
 
     render(<RoomClient roomCode="TRDE" />);
     await waitFor(() => {
-      expect(screen.getByText(/round in progress with 3 active players/i)).toBeInTheDocument();
+      expect(screen.getByText(/waiting for scratch & trade state/i)).toBeInTheDocument();
     });
   });
 });
