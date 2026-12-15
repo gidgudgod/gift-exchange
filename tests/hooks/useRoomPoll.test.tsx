@@ -541,4 +541,196 @@ describe('useRoomPoll and session persistence', () => {
     });
     expect(result.current.status).toBe('not_found');
   });
+
+  it('transitions to loading instead of leaving status joined with null state while 403 preview fetch is pending', async () => {
+    const stateV1 = makeState({ version: 1 });
+    const pendingPreview = deferred<Response>();
+    const preview = makePreview({ version: 2 });
+
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonRes({ joined: true, state: stateV1 }))
+      .mockResolvedValueOnce(
+        jsonRes({ code: 'INVALID_SESSION', error: 'Player session is no longer valid.' }, 403),
+      )
+      .mockImplementationOnce(() => pendingPreview.promise);
+    vi.stubGlobal('fetch', fetchMock);
+
+    saveRoomSession('ABCD', { playerId: 'p1', playerSecret: 'sec1' });
+
+    const { result, unmount } = renderHook(() => useRoomPoll('ABCD', 1750));
+    await flushAsync();
+    expect(result.current.status).toBe('joined');
+    expect(result.current.state?.version).toBe(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1750);
+    });
+
+    // While preview fetch is still pending, status must NOT remain 'joined' with state === null
+    expect(result.current.status).toBe('loading');
+    expect(result.current.state).toBeNull();
+    expect(result.current.session).toBeNull();
+    expect(result.current.sessionExpiredMessage).toMatch(/removed|reclaimed|session/i);
+
+    await act(async () => {
+      pendingPreview.resolve(jsonRes({ joined: false, preview }));
+      for (let i = 0; i < 6; i++) {
+        await Promise.resolve();
+      }
+    });
+
+    expect(result.current.status).toBe('join_required');
+    expect(result.current.preview).toEqual(preview);
+
+    unmount();
+  });
+
+  it('preserves runAction errorMessage across background 304 polls and clears it on manual refreshNow or state-changing 200', async () => {
+    const stateV1 = makeState({ version: 1 });
+    const stateV2 = makeState({ version: 2 });
+
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonRes({ joined: true, state: stateV1 }))
+      .mockResolvedValueOnce(jsonRes({ code: 'FORBIDDEN', error: 'Only host can reveal.' }, 403))
+      .mockResolvedValueOnce(notModifiedRes())
+      .mockResolvedValueOnce(notModifiedRes())
+      .mockResolvedValueOnce(notModifiedRes())
+      .mockResolvedValueOnce(jsonRes({ code: 'INVALID_MOVE', error: 'Wait your turn.' }, 400))
+      .mockResolvedValueOnce(notModifiedRes())
+      .mockResolvedValueOnce(jsonRes({ joined: true, state: stateV2 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    saveRoomSession('ABCD', { playerId: 'p1', playerSecret: 'sec1' });
+
+    const { result, unmount } = renderHook(() => useRoomPoll('ABCD', 1750));
+    await flushAsync();
+
+    // 1. Action failure sets errorMessage
+    await act(async () => {
+      const ok = await result.current.runAction({ type: 'host_reveal' });
+      expect(ok).toBe(false);
+    });
+    expect(result.current.errorMessage).toBe('Only host can reveal.');
+
+    // 2. Background interval 304 poll must NOT clear action errorMessage
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1750);
+    });
+    expect(result.current.errorMessage).toBe('Only host can reveal.');
+
+    // 3. Background visibilitychange 304 poll must NOT clear action errorMessage
+    setDocumentHidden(false);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      for (let i = 0; i < 6; i++) {
+        await Promise.resolve();
+      }
+    });
+    expect(result.current.errorMessage).toBe('Only host can reveal.');
+
+    // 4. Manual refreshNow() clears action errorMessage
+    await act(async () => {
+      await result.current.refreshNow();
+    });
+    expect(result.current.errorMessage).toBeNull();
+
+    // 5. Another action error survives a 304 poll and is cleared by a state-changing 200 poll
+    await act(async () => {
+      const ok = await result.current.runAction({ type: 'spin' });
+      expect(ok).toBe(false);
+    });
+    expect(result.current.errorMessage).toBe('Wait your turn.');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1750);
+    });
+    expect(result.current.errorMessage).toBe('Wait your turn.');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1750);
+    });
+    expect(result.current.state?.version).toBe(2);
+    expect(result.current.errorMessage).toBeNull();
+
+    unmount();
+  });
+
+  it('guards runAction finally by roomEpoch so an old room action cannot clear active room actionBusy state', async () => {
+    const stateA = makeState({ code: 'AAAA', version: 1 });
+    const stateB1 = makeState({ code: 'BBBB', version: 1 });
+    const stateB2 = makeState({ code: 'BBBB', version: 2 });
+    const roomAAction = deferred<Response>();
+    const roomBAction = deferred<Response>();
+
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonRes({ joined: true, state: stateA }))
+      .mockImplementationOnce(() => roomAAction.promise)
+      .mockResolvedValueOnce(jsonRes({ joined: true, state: stateB1 }))
+      .mockImplementationOnce(() => roomBAction.promise);
+    vi.stubGlobal('fetch', fetchMock);
+
+    saveRoomSession('AAAA', { playerId: 'p1', playerSecret: 'secA' });
+    saveRoomSession('BBBB', { playerId: 'p1', playerSecret: 'secB' });
+
+    const { result, rerender, unmount } = renderHook(
+      ({ code }: { code: string }) => useRoomPoll(code, 1750),
+      { initialProps: { code: 'AAAA' } },
+    );
+    await flushAsync();
+    expect(result.current.state?.code).toBe('AAAA');
+
+    // Start slow action on room AAAA
+    let promiseA!: Promise<boolean>;
+    act(() => {
+      promiseA = result.current.runAction({ type: 'spin' });
+    });
+    expect(result.current.actionBusy).toBe(true);
+
+    // Switch to room BBBB while AAAA action is still in flight
+    rerender({ code: 'BBBB' });
+    await flushAsync();
+    expect(result.current.status).toBe('joined');
+    expect(result.current.state?.code).toBe('BBBB');
+    expect(result.current.actionBusy).toBe(false);
+
+    // Start action on room BBBB
+    let promiseB!: Promise<boolean>;
+    act(() => {
+      promiseB = result.current.runAction({ type: 'spin' });
+    });
+    expect(result.current.actionBusy).toBe(true);
+
+    // Late resolution of room AAAA action must NOT clear room BBBB's actionBusy or inFlightActionsRef
+    await act(async () => {
+      roomAAction.resolve(jsonRes({ state: makeState({ code: 'AAAA', version: 2 }) }));
+      const resA = await promiseA;
+      expect(resA).toBe(false);
+    });
+
+    expect(result.current.actionBusy).toBe(true);
+    expect(result.current.state?.code).toBe('BBBB');
+    expect(result.current.state?.version).toBe(1);
+
+    // Concurrent action on BBBB must still be blocked and interval polls must stay suppressed
+    await act(async () => {
+      const duplicate = await result.current.runAction({ type: 'spin' });
+      expect(duplicate).toBe(false);
+      await vi.advanceTimersByTimeAsync(3500);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+
+    // Resolving room BBBB action completes cleanly and resets actionBusy
+    await act(async () => {
+      roomBAction.resolve(jsonRes({ state: stateB2 }));
+      const resB = await promiseB;
+      expect(resB).toBe(true);
+    });
+    expect(result.current.actionBusy).toBe(false);
+    expect(result.current.state?.version).toBe(2);
+
+    unmount();
+  });
 });

@@ -75,14 +75,17 @@ export function useRoomPoll(
   const requestSeqRef = useRef(0);
   const actionSeqRef = useRef(0);
   const mutationEpochRef = useRef(0);
+  const roomEpochRef = useRef(0);
   const inFlightActionsRef = useRef(0);
   const actionBusyRef = useRef(false);
+  const errorSourceRef = useRef<'poll' | 'action' | null>(null);
 
   const applyJoinedState = useCallback((nextState: SanitizedRoomState) => {
     stateRef.current = nextState;
     previewRef.current = null;
     versionRef.current = nextState.version;
     statusRef.current = 'joined';
+    errorSourceRef.current = null;
 
     setState(nextState);
     setPreview(null);
@@ -100,6 +103,7 @@ export function useRoomPoll(
     previewRef.current = null;
     versionRef.current = null;
     statusRef.current = 'not_found';
+    errorSourceRef.current = null;
 
     setSession(null);
     setState(null);
@@ -117,10 +121,13 @@ export function useRoomPoll(
       stateRef.current = null;
       previewRef.current = null;
       versionRef.current = null;
+      statusRef.current = 'loading';
+      errorSourceRef.current = null;
 
       setSession(null);
       setState(null);
       setPreview(null);
+      setStatus('loading');
       setNotice(null);
       setErrorMessage(null);
       setSessionExpiredMessage(SESSION_EXPIRED_MESSAGE);
@@ -155,6 +162,7 @@ export function useRoomPoll(
           return;
         }
         statusRef.current = 'error';
+        errorSourceRef.current = 'poll';
         setStatus('error');
         setErrorMessage(
           previewError instanceof Error && previewError.message.length > 0
@@ -165,108 +173,125 @@ export function useRoomPoll(
       }
 
       statusRef.current = 'error';
+      errorSourceRef.current = 'poll';
       setStatus('error');
       setErrorMessage('Unable to load room details.');
     },
     [applyNotFound],
   );
 
-  const refreshNow = useCallback(async () => {
-    const activeCode = codeRef.current;
-    if (activeCode.length === 0) {
-      applyNotFound('');
-      return;
-    }
-
-    const seq = ++requestSeqRef.current;
-    const startEpoch = mutationEpochRef.current;
-    const activeSession = sessionRef.current;
-    const currentVersion = versionRef.current;
-
-    try {
-      const res = await fetchRoom(activeCode, {
-        secret: activeSession?.playerSecret,
-        version: currentVersion ?? undefined,
-      });
-
-      if (
-        !mountedRef.current ||
-        codeRef.current !== activeCode ||
-        seq !== requestSeqRef.current ||
-        startEpoch !== mutationEpochRef.current ||
-        inFlightActionsRef.current > 0
-      ) {
+  const performRefresh = useCallback(
+    async (isManual = false) => {
+      const activeCode = codeRef.current;
+      if (activeCode.length === 0) {
+        applyNotFound('');
         return;
       }
 
-      if ('unchanged' in res && res.unchanged) {
-        setErrorMessage(null);
-        return;
-      }
-
-      if ('joined' in res && res.joined) {
-        applyJoinedState(res.state);
-        return;
-      }
-
-      if ('joined' in res && !res.joined) {
-        stateRef.current = null;
-        previewRef.current = res.preview;
-        versionRef.current = res.preview.version;
-        statusRef.current = 'join_required';
-
-        setState(null);
-        setPreview(res.preview);
-        setStatus('join_required');
+      if (isManual && errorSourceRef.current === 'action') {
+        errorSourceRef.current = null;
         setErrorMessage(null);
       }
-    } catch (error) {
-      if (
-        !mountedRef.current ||
-        codeRef.current !== activeCode ||
-        seq !== requestSeqRef.current ||
-        startEpoch !== mutationEpochRef.current ||
-        inFlightActionsRef.current > 0
-      ) {
-        return;
-      }
 
-      if (isInvalidSessionError(error) || (error instanceof ApiError && error.status === 403)) {
-        await handleInvalidSession(activeCode, seq);
-        return;
-      }
+      const seq = ++requestSeqRef.current;
+      const startEpoch = mutationEpochRef.current;
+      const activeSession = sessionRef.current;
+      const currentVersion = versionRef.current;
 
-      if (isNotFoundError(error)) {
-        applyNotFound(activeCode);
-        return;
-      }
+      try {
+        const res = await fetchRoom(activeCode, {
+          secret: activeSession?.playerSecret,
+          version: currentVersion ?? undefined,
+        });
 
-      const hasLoadedView = stateRef.current !== null || previewRef.current !== null;
-      if (hasLoadedView) {
+        if (
+          !mountedRef.current ||
+          codeRef.current !== activeCode ||
+          seq !== requestSeqRef.current ||
+          startEpoch !== mutationEpochRef.current ||
+          inFlightActionsRef.current > 0
+        ) {
+          return;
+        }
+
+        if ('unchanged' in res && res.unchanged) {
+          if (isManual || errorSourceRef.current === 'poll') {
+            errorSourceRef.current = null;
+            setErrorMessage(null);
+          }
+          return;
+        }
+
+        if ('joined' in res && res.joined) {
+          applyJoinedState(res.state);
+          return;
+        }
+
+        if ('joined' in res && !res.joined) {
+          stateRef.current = null;
+          previewRef.current = res.preview;
+          versionRef.current = res.preview.version;
+          statusRef.current = 'join_required';
+          errorSourceRef.current = null;
+
+          setState(null);
+          setPreview(res.preview);
+          setStatus('join_required');
+          setErrorMessage(null);
+        }
+      } catch (error) {
+        if (
+          !mountedRef.current ||
+          codeRef.current !== activeCode ||
+          seq !== requestSeqRef.current ||
+          startEpoch !== mutationEpochRef.current ||
+          inFlightActionsRef.current > 0
+        ) {
+          return;
+        }
+
+        if (isInvalidSessionError(error) || (error instanceof ApiError && error.status === 403)) {
+          await handleInvalidSession(activeCode, seq);
+          return;
+        }
+
+        if (isNotFoundError(error)) {
+          applyNotFound(activeCode);
+          return;
+        }
+
+        const hasLoadedView = stateRef.current !== null || previewRef.current !== null;
+        if (hasLoadedView) {
+          errorSourceRef.current = 'poll';
+          setErrorMessage(
+            isTransientError(error)
+              ? RECONNECTING_MESSAGE
+              : error instanceof Error && error.message.length > 0
+                ? error.message
+                : RECONNECTING_MESSAGE,
+          );
+          return;
+        }
+
+        statusRef.current = 'error';
+        errorSourceRef.current = 'poll';
+        setStatus('error');
         setErrorMessage(
-          isTransientError(error)
-            ? RECONNECTING_MESSAGE
-            : error instanceof Error && error.message.length > 0
-              ? error.message
-              : RECONNECTING_MESSAGE,
+          error instanceof Error && error.message.length > 0
+            ? error.message
+            : 'Unable to load room.',
         );
-        return;
       }
+    },
+    [applyJoinedState, applyNotFound, handleInvalidSession],
+  );
 
-      statusRef.current = 'error';
-      setStatus('error');
-      setErrorMessage(
-        error instanceof Error && error.message.length > 0
-          ? error.message
-          : 'Unable to load room.',
-      );
-    }
-  }, [applyJoinedState, applyNotFound, handleInvalidSession]);
+  const refreshNow = useCallback(() => performRefresh(true), [performRefresh]);
 
-  const refreshRef = useRef(refreshNow);
+  const refreshRef = useRef(performRefresh);
   useEffect(() => {
-    refreshRef.current = refreshNow;
-  }, [refreshNow]);
+    refreshRef.current = performRefresh;
+  }, [performRefresh]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -274,11 +299,13 @@ export function useRoomPoll(
 
     if (prevCodeRef.current !== normalizedCode) {
       prevCodeRef.current = normalizedCode;
+      roomEpochRef.current += 1;
       requestSeqRef.current += 1;
       actionSeqRef.current += 1;
       mutationEpochRef.current += 1;
       inFlightActionsRef.current = 0;
       actionBusyRef.current = false;
+      errorSourceRef.current = null;
 
       const loaded = loadRoomSession(normalizedCode);
       sessionRef.current = loaded;
@@ -297,7 +324,7 @@ export function useRoomPoll(
       setStatus('loading');
     }
 
-    void refreshRef.current();
+    void refreshRef.current(false);
 
     const intervalMs =
       Number.isFinite(pollIntervalMs) && pollIntervalMs > 0
@@ -311,7 +338,7 @@ export function useRoomPoll(
       if (statusRef.current === 'not_found' || inFlightActionsRef.current > 0) {
         return;
       }
-      void refreshRef.current();
+      void refreshRef.current(false);
     }, intervalMs);
 
     const handleVisibilityChange = () => {
@@ -321,7 +348,7 @@ export function useRoomPoll(
         statusRef.current !== 'not_found' &&
         inFlightActionsRef.current === 0
       ) {
-        void refreshRef.current();
+        void refreshRef.current(false);
       }
     };
 
@@ -360,6 +387,7 @@ export function useRoomPoll(
   const runAction = useCallback(
     async (action: RoomAction): Promise<boolean> => {
       const activeCode = codeRef.current;
+      const actionRoomEpoch = roomEpochRef.current;
       const activeSession = sessionRef.current;
       if (activeCode.length === 0 || !activeSession || actionBusyRef.current) {
         return false;
@@ -369,6 +397,7 @@ export function useRoomPoll(
       inFlightActionsRef.current += 1;
       mutationEpochRef.current += 1;
       requestSeqRef.current += 1;
+      errorSourceRef.current = null;
       const myActionSeq = ++actionSeqRef.current;
 
       setActionBusy(true);
@@ -379,6 +408,7 @@ export function useRoomPoll(
         if (
           !mountedRef.current ||
           codeRef.current !== activeCode ||
+          actionRoomEpoch !== roomEpochRef.current ||
           myActionSeq !== actionSeqRef.current
         ) {
           return false;
@@ -393,6 +423,7 @@ export function useRoomPoll(
         if (
           !mountedRef.current ||
           codeRef.current !== activeCode ||
+          actionRoomEpoch !== roomEpochRef.current ||
           myActionSeq !== actionSeqRef.current
         ) {
           return false;
@@ -410,6 +441,7 @@ export function useRoomPoll(
           return false;
         }
 
+        errorSourceRef.current = 'action';
         setErrorMessage(
           error instanceof Error && error.message.length > 0
             ? error.message
@@ -417,10 +449,12 @@ export function useRoomPoll(
         );
         return false;
       } finally {
-        inFlightActionsRef.current = Math.max(0, inFlightActionsRef.current - 1);
-        actionBusyRef.current = false;
-        if (mountedRef.current && codeRef.current === activeCode) {
-          setActionBusy(false);
+        if (codeRef.current === activeCode && actionRoomEpoch === roomEpochRef.current) {
+          inFlightActionsRef.current = Math.max(0, inFlightActionsRef.current - 1);
+          actionBusyRef.current = false;
+          if (mountedRef.current) {
+            setActionBusy(false);
+          }
         }
       }
     },
