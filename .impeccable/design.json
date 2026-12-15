@@ -1,0 +1,518 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-15T17:45:00+07:00",
+  "title": "Design System: Gift Exchange",
+  "extensions": {
+    "colorMeta": {
+      "ember-orange": {
+        "role": "primary",
+        "displayName": "Ember Orange",
+        "canonical": "#ff3d00",
+        "tonalRamp": [
+          "oklch(22% 0.09 32)",
+          "oklch(34% 0.14 32)",
+          "oklch(46% 0.19 32)",
+          "oklch(58% 0.23 32)",
+          "oklch(65% 0.24 32)",
+          "oklch(75% 0.17 32)",
+          "oklch(86% 0.10 32)",
+          "oklch(95% 0.04 32)"
+        ]
+      },
+      "pulse-violet": {
+        "role": "primary",
+        "displayName": "Pulse Violet",
+        "canonical": "#5900cc",
+        "tonalRamp": [
+          "oklch(18% 0.11 295)",
+          "oklch(28% 0.17 295)",
+          "oklch(38% 0.23 295)",
+          "oklch(45% 0.27 295)",
+          "oklch(58% 0.22 295)",
+          "oklch(71% 0.16 295)",
+          "oklch(84% 0.09 295)",
+          "oklch(95% 0.03 295)"
+        ]
+      },
+      "cobalt-blue": {
+        "role": "primary",
+        "displayName": "Cobalt Blue",
+        "canonical": "#2835f8",
+        "tonalRamp": [
+          "oklch(18% 0.11 268)",
+          "oklch(29% 0.18 268)",
+          "oklch(40% 0.24 268)",
+          "oklch(49% 0.28 268)",
+          "oklch(60% 0.21 268)",
+          "oklch(73% 0.14 268)",
+          "oklch(85% 0.08 268)",
+          "oklch(95% 0.03 268)"
+        ]
+      },
+      "crimson": {
+        "role": "primary",
+        "displayName": "Crimson",
+        "canonical": "#ff003d",
+        "tonalRamp": [
+          "oklch(20% 0.09 18)",
+          "oklch(32% 0.15 18)",
+          "oklch(45% 0.21 18)",
+          "oklch(59% 0.25 18)",
+          "oklch(68% 0.21 18)",
+          "oklch(78% 0.14 18)",
+          "oklch(88% 0.07 18)",
+          "oklch(95% 0.03 18)"
+        ]
+      },
+      "caution-yellow": {
+        "role": "secondary",
+        "displayName": "Caution Yellow",
+        "canonical": "#ffff00",
+        "tonalRamp": [
+          "oklch(24% 0.05 109)",
+          "oklch(38% 0.08 109)",
+          "oklch(52% 0.11 109)",
+          "oklch(67% 0.14 109)",
+          "oklch(80% 0.17 109)",
+          "oklch(90% 0.19 109)",
+          "oklch(96% 0.21 109)",
+          "oklch(98% 0.08 109)"
+        ]
+      },
+      "voltage-green": {
+        "role": "secondary",
+        "displayName": "Voltage Green",
+        "canonical": "#05ff00",
+        "tonalRamp": [
+          "oklch(22% 0.07 142)",
+          "oklch(36% 0.12 142)",
+          "oklch(50% 0.18 142)",
+          "oklch(64% 0.23 142)",
+          "oklch(76% 0.27 142)",
+          "oklch(86% 0.29 142)",
+          "oklch(92% 0.16 142)",
+          "oklch(96% 0.06 142)"
+        ]
+      },
+      "forest": {
+        "role": "secondary",
+        "displayName": "Forest",
+        "canonical": "#008163",
+        "tonalRamp": [
+          "oklch(20% 0.05 168)",
+          "oklch(30% 0.08 168)",
+          "oklch(42% 0.11 168)",
+          "oklch(53% 0.12 168)",
+          "oklch(65% 0.11 168)",
+          "oklch(76% 0.08 168)",
+          "oklch(87% 0.05 168)",
+          "oklch(95% 0.02 168)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#0e0e0e",
+        "tonalRamp": [
+          "oklch(16% 0 0)",
+          "oklch(26% 0 0)",
+          "oklch(38% 0 0)",
+          "oklch(50% 0 0)",
+          "oklch(63% 0 0)",
+          "oklch(75% 0 0)",
+          "oklch(86% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "charcoal": {
+        "role": "neutral",
+        "displayName": "Charcoal",
+        "canonical": "#242320",
+        "tonalRamp": [
+          "oklch(18% 0.008 82)",
+          "oklch(25% 0.008 82)",
+          "oklch(37% 0.008 82)",
+          "oklch(50% 0.008 82)",
+          "oklch(63% 0.008 82)",
+          "oklch(75% 0.007 82)",
+          "oklch(86% 0.006 82)",
+          "oklch(95% 0.004 82)"
+        ]
+      },
+      "bone-cream": {
+        "role": "neutral",
+        "displayName": "Bone Cream",
+        "canonical": "#f4e9e1",
+        "tonalRamp": [
+          "oklch(22% 0.015 58)",
+          "oklch(34% 0.018 58)",
+          "oklch(46% 0.020 58)",
+          "oklch(58% 0.020 58)",
+          "oklch(70% 0.020 58)",
+          "oklch(82% 0.019 58)",
+          "oklch(93% 0.018 58)",
+          "oklch(98% 0.008 58)"
+        ]
+      },
+      "paper-white": {
+        "role": "neutral",
+        "displayName": "Paper White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(20% 0 0)",
+          "oklch(32% 0 0)",
+          "oklch(46% 0 0)",
+          "oklch(60% 0 0)",
+          "oklch(74% 0 0)",
+          "oklch(86% 0 0)",
+          "oklch(94% 0 0)",
+          "oklch(100% 0 0)"
+        ]
+      },
+      "sage": {
+        "role": "tertiary",
+        "displayName": "Sage",
+        "canonical": "#cee4cd",
+        "tonalRamp": [
+          "oklch(22% 0.025 142)",
+          "oklch(34% 0.032 142)",
+          "oklch(46% 0.036 142)",
+          "oklch(58% 0.038 142)",
+          "oklch(70% 0.038 142)",
+          "oklch(82% 0.036 142)",
+          "oklch(89% 0.034 142)",
+          "oklch(96% 0.016 142)"
+        ]
+      },
+      "blush": {
+        "role": "tertiary",
+        "displayName": "Blush",
+        "canonical": "#e4d0cd",
+        "tonalRamp": [
+          "oklch(22% 0.020 26)",
+          "oklch(34% 0.024 26)",
+          "oklch(46% 0.026 26)",
+          "oklch(58% 0.026 26)",
+          "oklch(70% 0.025 26)",
+          "oklch(82% 0.023 26)",
+          "oklch(86% 0.022 26)",
+          "oklch(96% 0.011 26)"
+        ]
+      },
+      "sand": {
+        "role": "tertiary",
+        "displayName": "Sand",
+        "canonical": "#e7e4d0",
+        "tonalRamp": [
+          "oklch(22% 0.018 98)",
+          "oklch(34% 0.022 98)",
+          "oklch(46% 0.024 98)",
+          "oklch(58% 0.026 98)",
+          "oklch(70% 0.027 98)",
+          "oklch(82% 0.028 98)",
+          "oklch(91% 0.027 98)",
+          "oklch(97% 0.013 98)"
+        ]
+      },
+      "sky-tint": {
+        "role": "tertiary",
+        "displayName": "Sky Tint",
+        "canonical": "#cddae4",
+        "tonalRamp": [
+          "oklch(22% 0.020 242)",
+          "oklch(34% 0.024 242)",
+          "oklch(46% 0.026 242)",
+          "oklch(58% 0.026 242)",
+          "oklch(70% 0.025 242)",
+          "oklch(82% 0.024 242)",
+          "oklch(87% 0.023 242)",
+          "oklch(96% 0.011 242)"
+        ]
+      },
+      "celadon": {
+        "role": "tertiary",
+        "displayName": "Celadon",
+        "canonical": "#ddded3",
+        "tonalRamp": [
+          "oklch(22% 0.012 108)",
+          "oklch(34% 0.014 108)",
+          "oklch(46% 0.015 108)",
+          "oklch(58% 0.016 108)",
+          "oklch(70% 0.016 108)",
+          "oklch(82% 0.016 108)",
+          "oklch(89% 0.016 108)",
+          "oklch(96% 0.008 108)"
+        ]
+      },
+      "olive-slate": {
+        "role": "tertiary",
+        "displayName": "Olive Slate",
+        "canonical": "#444639",
+        "tonalRamp": [
+          "oklch(18% 0.018 108)",
+          "oklch(28% 0.022 108)",
+          "oklch(39% 0.024 108)",
+          "oklch(50% 0.024 108)",
+          "oklch(62% 0.022 108)",
+          "oklch(74% 0.018 108)",
+          "oklch(85% 0.013 108)",
+          "oklch(95% 0.007 108)"
+        ]
+      },
+      "forest-slate": {
+        "role": "tertiary",
+        "displayName": "Forest Slate",
+        "canonical": "#374936",
+        "tonalRamp": [
+          "oklch(18% 0.026 142)",
+          "oklch(28% 0.034 142)",
+          "oklch(39% 0.036 142)",
+          "oklch(50% 0.034 142)",
+          "oklch(62% 0.030 142)",
+          "oklch(74% 0.024 142)",
+          "oklch(85% 0.016 142)",
+          "oklch(95% 0.008 142)"
+        ]
+      },
+      "cocoa-slate": {
+        "role": "tertiary",
+        "displayName": "Cocoa Slate",
+        "canonical": "#4a3937",
+        "tonalRamp": [
+          "oklch(18% 0.020 24)",
+          "oklch(28% 0.024 24)",
+          "oklch(36% 0.024 24)",
+          "oklch(48% 0.024 24)",
+          "oklch(61% 0.022 24)",
+          "oklch(73% 0.018 24)",
+          "oklch(85% 0.012 24)",
+          "oklch(95% 0.006 24)"
+        ]
+      },
+      "plum-slate": {
+        "role": "tertiary",
+        "displayName": "Plum Slate",
+        "canonical": "#493648",
+        "tonalRamp": [
+          "oklch(18% 0.028 326)",
+          "oklch(28% 0.036 326)",
+          "oklch(36% 0.038 326)",
+          "oklch(48% 0.036 326)",
+          "oklch(61% 0.030 326)",
+          "oklch(73% 0.024 326)",
+          "oklch(85% 0.016 326)",
+          "oklch(95% 0.008 326)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Hero titles, live Circle Shuffle prompt cards, and the full-bleed STOP! Buzzer Finale."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page headers, active mode banners, revealed giver/receiver names on the Two-Way Handoff Card, and lobby room names."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Mode switcher card titles, section headers, mystery box hints, and trading floor player names."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Primary UI copy, button labels, form inputs, and helper text locked to 16px-18px."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Pill tags, status chips, form field labels, and uppercase micro-kickers."
+      },
+      "code": {
+        "displayName": "Code / Index",
+        "purpose": "4-character Room Codes, 4-digit Host PINs, 01-04 chapter indices, and tabular counters."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "duration-fast",
+        "value": "100ms",
+        "purpose": "Crisp button press, border thickening, and mode card inversion."
+      },
+      {
+        "name": "ease-snap",
+        "value": "cubic-bezier(0.2, 0.8, 0.2, 1)",
+        "purpose": "Snappy flat UI transitions across cards, pills, and banners."
+      },
+      {
+        "name": "duration-wheel",
+        "value": "2400ms",
+        "purpose": "Chain Spin SVG roulette wheel deceleration; instant under prefers-reduced-motion."
+      },
+      {
+        "name": "ease-wheel",
+        "value": "cubic-bezier(0.12, 0.85, 0.18, 1)",
+        "purpose": "Natural weighted slowdown for the Chain Spin roulette landing."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "mobile-portrait",
+        "value": "360px"
+      },
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Ink Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Default primary action across forms, spin triggers, and start flows.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Create Room</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 14px 20px; border: 0; border-radius: var(--radius-surface, 16px); background: var(--color-ink, #0e0e0e); color: var(--color-bone-cream, #f4e9e1); font-family: var(--font-sans, sans-serif); font-size: 16px; font-weight: 600; letter-spacing: -0.015em; cursor: pointer; transition: background 100ms cubic-bezier(0.2,0.8,0.2,1), color 100ms cubic-bezier(0.2,0.8,0.2,1); } .ds-btn-primary:hover { background: var(--color-charcoal, #242320); color: var(--color-paper-white, #ffffff); } .ds-btn-primary:focus-visible { outline: 3px solid var(--color-ink, #0e0e0e); outline-offset: 2px; }"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Secondary action that thickens its Ink border on hover instead of adding a fill or shadow.",
+      "html": "<button class=\"ds-btn-ghost\" type=\"button\">Copy Link</button>",
+      "css": ".ds-btn-ghost { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 12px 20px; border: 1.5px solid var(--color-ink, #0e0e0e); border-radius: var(--radius-surface, 16px); background: transparent; color: var(--color-ink, #0e0e0e); font-family: var(--font-sans, sans-serif); font-size: 16px; font-weight: 600; letter-spacing: -0.015em; cursor: pointer; transition: outline 100ms cubic-bezier(0.2,0.8,0.2,1); } .ds-btn-ghost:hover { outline: 1.5px solid var(--color-ink, #0e0e0e); outline-offset: -1.5px; } .ds-btn-ghost:focus-visible { outline: 3px solid var(--color-ink, #0e0e0e); outline-offset: 2px; }"
+    },
+    {
+      "name": "Chapter Mode Card",
+      "kind": "nav",
+      "refersTo": "mode-card-chain",
+      "description": "Numbered mode selector block colored by chapter hue; inverts to Paper White when active.",
+      "html": "<div class=\"ds-mode-stack\"><button class=\"ds-mode-card ds-mode-chain\" type=\"button\"><span class=\"ds-mode-idx\">01</span><span class=\"ds-mode-name\">Chain Spin</span></button><button class=\"ds-mode-card ds-mode-active\" type=\"button\"><span class=\"ds-mode-idx\">02</span><span class=\"ds-mode-name\">Mystery Box Pick</span></button></div>",
+      "css": ".ds-mode-stack { display: flex; gap: 12px; flex-wrap: wrap; } .ds-mode-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 170px; padding: 16px 20px; border-radius: var(--radius-surface, 16px); border: 2px solid transparent; cursor: pointer; text-align: left; font-family: var(--font-sans, sans-serif); transition: background 100ms, border-color 100ms; } .ds-mode-chain { background: var(--color-ember-orange, #ff3d00); color: var(--color-ink, #0e0e0e); } .ds-mode-active { background: var(--color-paper-white, #ffffff); color: var(--color-ink, #0e0e0e); border-color: var(--color-ink, #0e0e0e); } .ds-mode-card:hover { border-color: var(--color-ink, #0e0e0e); } .ds-mode-card:focus-visible { outline: 3px solid var(--color-ink, #0e0e0e); outline-offset: 2px; } .ds-mode-idx { font-family: var(--font-mono, monospace); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; } .ds-mode-name { font-size: 20px; font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; }"
+    },
+    {
+      "name": "Paper Input Field",
+      "kind": "input",
+      "refersTo": "input-field",
+      "description": "Flat Paper White input locked to 16px text to prevent mobile zoom.",
+      "html": "<input class=\"ds-input\" type=\"text\" value=\"WXYZ\" aria-label=\"Room code\" />",
+      "css": ".ds-input { width: 100%; max-width: 240px; min-height: 48px; padding: 12px 16px; border: 1.5px solid var(--color-ink, #0e0e0e); border-radius: var(--radius-surface, 16px); background: var(--color-paper-white, #ffffff); color: var(--color-ink, #0e0e0e); font-family: var(--font-mono, monospace); font-size: 16px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; } .ds-input:focus-visible { border-width: 2.5px; outline: 3px solid var(--color-ink, #0e0e0e); outline-offset: 2px; }"
+    },
+    {
+      "name": "Hint Preset Pill Chips",
+      "kind": "chip",
+      "refersTo": "pill-chip",
+      "description": "One-tap single-word gift hint chips that invert from Sand to Ink when chosen.",
+      "html": "<div class=\"ds-chip-row\"><button class=\"ds-chip\" type=\"button\">Cozy</button><button class=\"ds-chip ds-chip-on\" type=\"button\">Sweet</button><button class=\"ds-chip\" type=\"button\">Useful</button></div>",
+      "css": ".ds-chip-row { display: flex; gap: 8px; flex-wrap: wrap; } .ds-chip { min-height: 44px; padding: 8px 16px; border: 0; border-radius: var(--radius-pill, 9999px); background: var(--color-sand, #e7e4d0); color: var(--color-ink, #0e0e0e); font-family: var(--font-sans, sans-serif); font-size: 13px; font-weight: 600; letter-spacing: 0.02em; cursor: pointer; transition: background 100ms, color 100ms; } .ds-chip:hover { outline: 2px solid var(--color-ink, #0e0e0e); outline-offset: -2px; } .ds-chip-on { background: var(--color-ink, #0e0e0e); color: var(--color-bone-cream, #f4e9e1); } .ds-chip:focus-visible { outline: 3px solid var(--color-ink, #0e0e0e); outline-offset: 2px; }"
+    },
+    {
+      "name": "Caution Yellow Callout Banner",
+      "kind": "card",
+      "refersTo": "banner-alert",
+      "description": "High-salience party banner for Golden Swap, incoming swap offers, and Buzzer Finale.",
+      "html": "<div class=\"ds-banner\" role=\"status\"><span class=\"ds-banner-kicker\">SWAP OFFER</span><p class=\"ds-banner-copy\">Alex wants to swap their ☕ Warm for your 🍫 Sweet</p></div>",
+      "css": ".ds-banner { padding: 16px 20px; border-radius: var(--radius-surface, 16px); border: 2px solid var(--color-ink, #0e0e0e); background: var(--color-caution-yellow, #ffff00); color: var(--color-ink, #0e0e0e); font-family: var(--font-sans, sans-serif); } .ds-banner-kicker { display: block; font-family: var(--font-mono, monospace); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; margin-bottom: 4px; } .ds-banner-copy { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.38; }"
+    },
+    {
+      "name": "Host PIN Dark Slate Card",
+      "kind": "custom",
+      "refersTo": "card-host-pin",
+      "description": "Host-only Olive Slate recovery PIN card never exposed to guests.",
+      "html": "<div class=\"ds-host-pin\"><span class=\"ds-host-label\">HOST RECOVERY PIN</span><strong class=\"ds-host-code\">4821</strong></div>",
+      "css": ".ds-host-pin { display: flex; flex-direction: column; gap: 4px; padding: 16px 20px; border-radius: var(--radius-surface, 16px); background: var(--color-olive-slate, #444639); color: var(--color-bone-cream, #f4e9e1); } .ds-host-label { font-family: var(--font-sans, sans-serif); font-size: 12px; font-weight: 600; letter-spacing: 0.08em; } .ds-host-code { font-family: var(--font-mono, monospace); font-size: 28px; font-weight: 700; letter-spacing: 0.14em; line-height: 1.05; }"
+    },
+    {
+      "name": "Two-Way Handoff Card",
+      "kind": "custom",
+      "refersTo": "card-surface",
+      "description": "Zero-prop finale split showing who you receive from (Forest) and who you give to (Cocoa Slate).",
+      "html": "<div class=\"ds-handoff\"><div class=\"ds-handoff-in\"><span class=\"ds-handoff-kicker\">YOU RECEIVE FROM</span><strong class=\"ds-handoff-name\">Maya</strong><span class=\"ds-handoff-hint\">🍫 Sweet</span></div><div class=\"ds-handoff-out\"><span class=\"ds-handoff-kicker\">GIVE YOUR GIFT TO</span><strong class=\"ds-handoff-name\">Alex</strong></div></div>",
+      "css": ".ds-handoff { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .ds-handoff-in, .ds-handoff-out { display: flex; flex-direction: column; gap: 6px; padding: 20px; border-radius: var(--radius-surface, 16px); } .ds-handoff-in { background: var(--color-forest, #008163); color: var(--color-paper-white, #ffffff); } .ds-handoff-out { background: var(--color-cocoa-slate, #4a3937); color: var(--color-bone-cream, #f4e9e1); } .ds-handoff-kicker { font-family: var(--font-mono, monospace); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; } .ds-handoff-name { font-family: var(--font-display, sans-serif); font-size: 28px; font-weight: 700; line-height: 1.08; letter-spacing: -0.025em; } .ds-handoff-hint { font-family: var(--font-sans, sans-serif); font-size: 14px; font-weight: 600; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Printed Party Zine",
+    "overview": "Gift Exchange translates Raw Materials' brutalist editorial aesthetic — warm matte paper, oversized display type, vivid chapter-coded color blocks, and strictly flat 16px geometry — into a high-energy, mobile-first party web app built for real rooms, dim lighting, and one-handed thumb play. Instead of relying on festive clichés, glossy gradients, or soft drop-shadows, the interface feels like a crisp risograph party booklet: every mode owns a saturated chapter hue so anyone glancing across a crowded living room immediately knows which game is live and whose turn it is.\n\nSurfaces are completely flat — no drop-shadows, no inner shadows, no blur effects, and no gradients, including the digital scratch card coating. Hierarchy comes from hard contrast, generous 16px-rounded color blocks sitting directly on Bone Cream (#f4e9e1), Paper White (#ffffff) color inversion for active selections, and an unapologetic split between poster-scale display typography and a disciplined Swiss UI grotesk. Every interactive element is sized for quick thumbs (>= 44px, 48px primary) and verified for WCAG AA+ contrast in low-light venues.",
+    "keyCharacteristics": [
+      "Warm Bone Cream matte canvas anchored by stark Ink borders and flat Paper White active cards",
+      "Chapter-coded color architecture assigning each of the four gift exchange modes its own vivid hue",
+      "Strictly flat elevation — zero drop-shadows, zero gradients, zero backdrop blur across every component",
+      "Universal 16px container/button rounding paired with 24px index badges and full pill status chips",
+      "Three-voice Google Fonts stack separating poster display, workhorse UI controls, and monospace room codes/PINs",
+      "Dim-venue legibility enforced through verified Ink-on-bright and Paper White/Bone Cream-on-dark pairings"
+    ],
+    "rules": [
+      {
+        "name": "The Chapter-Identity Rule",
+        "body": "Never default to a single generic brand accent across all modes. Each mode carries its own chapter hue (01-04) into its mode switcher card, header index badge, and signature interaction surfaces.",
+        "section": "colors"
+      },
+      {
+        "name": "The Venue Contrast Rule",
+        "body": "Bright saturates (Ember Orange, Crimson, Caution Yellow, Voltage Green) and all five tinted washes ALWAYS carry Ink (#0e0e0e) text; deep saturates (Pulse Violet, Cobalt Blue, Forest) and all dark slates ALWAYS carry Paper White (#ffffff) or Bone Cream (#f4e9e1) text (strictly Paper White on Forest).",
+        "section": "colors"
+      },
+      {
+        "name": "The Finite Palette Rule",
+        "body": "Do not introduce Tailwind default grays, pastel blues, or ad-hoc festive reds/greens outside these 20 named tokens.",
+        "section": "colors"
+      },
+      {
+        "name": "The Hard Voice Split Rule",
+        "body": "Schibsted Grotesk owns every interactive control, form field, button, badge, and body paragraph below 28px. Bricolage Grotesque owns headlines and poster moments (>= 28px) and never appears on inputs or small UI chrome.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tight Poster Leading Rule",
+        "body": "Display and Headline type locks to line-height 1.00-1.08 with tight negative tracking (-0.025em to -0.03em), never airy leading-relaxed display headlines.",
+        "section": "typography"
+      },
+      {
+        "name": "The Monospace Signal Rule",
+        "body": "Every 4-character Room Code, 4-digit Host PIN, 01-04 section index, and live scratched/ready ratio uses JetBrains Mono with tabular-nums so numbers never jitter across polling updates.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat-Only Rule",
+        "body": "Never use shadow-*, drop-shadow-*, bg-gradient-*, backdrop-blur-*, or glassmorphism anywhere in the app — including overlays, toasts, roulette wheels, and the Scratch & Trade canvas coat.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Inversion-Not-Elevation Rule",
+        "body": "Selected cards and active states communicate focus through flat fill inversion (Paper White or Ink) and 2px-3px border thickening, never vertical shadow lift.",
+        "section": "elevation"
+      },
+      {
+        "name": "The 16px Floor Rule",
+        "body": "Never use 4px (rounded), 6px (rounded-md), or 8px (rounded-lg) corners on cards, buttons, inputs, or tiles — containers stay at 16px (rounded-2xl) and pills stay fully rounded (9999px).",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "Do anchor every page on Bone Cream (#f4e9e1) and separate sections using flat Paper White cards, saturated chapter blocks, or the five warm tinted washes (Sage, Blush, Sand, Sky Tint, Celadon).",
+      "Do enforce The Venue Contrast Rule: pair Ink (#0e0e0e) text with Ember Orange, Crimson, Caution Yellow, Voltage Green, and all tinted washes; pair Paper White (#ffffff) with Forest; pair Paper White or Bone Cream with Pulse Violet, Cobalt Blue, Ink, and all four Dark Slates.",
+      "Do lock all cards, buttons, inputs, QR frames, mystery boxes, and scratch canvases to 16px (rounded-2xl), badges to 24px, and hint/status chips to 9999px pills.",
+      "Do keep Schibsted Grotesk on every button, input, badge, and body copy (16px-18px), Bricolage Grotesque on headlines/poster prompts (line-height: 1.00-1.08), and JetBrains Mono (tabular-nums) on 4-char Room Codes, 4-digit PINs, and 01-04 indices.",
+      "Do invert selected mode switcher cards to Paper White (#ffffff) with Ink text and a 2px Ink border so active state is unmistakable without drop-shadows.",
+      "Do render the Scratch & Trade scratch layer as a flat matte Ink + Cobalt Blue + Bone Cream graphic print with an accessible \"Tap to Scratch\" Ghost Button directly below.",
+      "Do keep all touch targets >= 44px (48px for primary actions/inputs) and honor prefers-reduced-motion across wheel spin, pulse bars, and card flips."
+    ],
+    "donts": [
+      "Don't add drop-shadows (shadow-*), inner shadows, metallic or color gradients (bg-gradient-*), or blur/glassmorphism (backdrop-blur-*) anywhere — the entire system is strictly flat.",
+      "Don't put white or Bone Cream text on Caution Yellow, Voltage Green, Ember Orange, or small Crimson labels — they fail dim-venue contrast.",
+      "Don't use 4px, 6px, or 8px corner radii (rounded, rounded-md, rounded-lg) on any card, tile, button, or input.",
+      "Don't leak any player's gift emoji or 1-word hint inside the Lobby roster UI or show the 4-digit Host PIN card to non-host clients.",
+      "Don't display remaining seconds or a countdown bar on Circle Shuffle — only the mystery flat pulsing rhythm bar.",
+      "Don't introduce Tailwind stock grays (gray-*, slate-*, zinc-*), generic holiday red/green palettes, or proprietary unbundled fonts."
+    ]
+  }
+}
