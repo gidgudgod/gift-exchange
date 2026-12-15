@@ -1,6 +1,8 @@
 'use client';
 
 import Link from 'next/link';
+import { ChainSpinView } from '@/components/modes/ChainSpinView';
+import { MysteryBoxView } from '@/components/modes/MysteryBoxView';
 import { JoinOrReclaimView } from '@/components/room/JoinOrReclaimView';
 import { LobbyView } from '@/components/room/LobbyView';
 import { ROOM_MODE_MAP } from '@/components/room/mode-meta';
@@ -152,6 +154,10 @@ export function RoomClient({ roomCode }: RoomClientProps) {
         {status === 'joined' && state ? (
           state.phase === 'lobby' ? (
             <LobbyView state={state} onAction={runAction} actionBusy={actionBusy} />
+          ) : state.mode === 'chain_spin' ? (
+            <ChainSpinView state={state} onAction={runAction} actionBusy={actionBusy} />
+          ) : state.mode === 'mystery_box' ? (
+            <MysteryBoxView state={state} onAction={runAction} actionBusy={actionBusy} />
           ) : state.phase === 'finished' ? (
             <section className="space-y-6">
               <div className={`rounded-2xl p-5 space-y-1.5 ${modeMeta?.chapterClass ?? 'bg-sand text-ink'}`}>
