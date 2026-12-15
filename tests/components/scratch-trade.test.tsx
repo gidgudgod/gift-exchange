@@ -135,6 +135,7 @@ describe('ScratchTradeView', () => {
 
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     localStorage.clear();
   });
@@ -142,8 +143,11 @@ describe('ScratchTradeView', () => {
   it('supports accessible Tap to Scratch fallback dispatching mark_scratched', async () => {
     const user = userEvent.setup();
     const onAction = vi.fn().mockResolvedValue(true);
+    const getContextSpy = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue(null);
 
-    render(
+    const { container } = render(
       <ScratchTradeView
         state={makeScratchTradeRoom({
           me: {
@@ -159,8 +163,17 @@ describe('ScratchTradeView', () => {
       />,
     );
 
+    expect(getContextSpy).toHaveBeenCalledWith('2d');
     expect(screen.getByText(/03 · Scratch & Trade/i)).toBeInTheDocument();
     expect(screen.getByText(/2 \/ 4 scratched · 1 \/ 4 ready/i)).toBeInTheDocument();
+
+    // Pointer rubbing under null 2D context safely no-ops
+    const canvas = container.querySelector('canvas')!;
+    expect(canvas).not.toBeNull();
+    fireEvent.pointerDown(canvas, { pointerId: 1, clientX: 20, clientY: 20 });
+    fireEvent.pointerMove(canvas, { pointerId: 1, clientX: 80, clientY: 80 });
+    fireEvent.pointerUp(canvas, { pointerId: 1, clientX: 80, clientY: 80 });
+    expect(onAction).not.toHaveBeenCalled();
 
     await user.click(screen.getByRole('button', { name: /tap to scratch/i }));
     expect(onAction).toHaveBeenCalledWith({ type: 'mark_scratched' });
