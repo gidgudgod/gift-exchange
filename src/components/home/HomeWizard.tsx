@@ -503,10 +503,26 @@ export function HomeWizard() {
   const step = resolveMenuStep(searchParams.get('step'), searchParams.get('mode'));
   const isModeStep = step.kind === 'mode';
   const isJoinStep = step.kind === 'join';
-  const preselectedMode = isModeStep ? step.preselectedMode : null;
 
   const [welcomeChoice, setWelcomeChoice] = useState<MenuIntent | null>(null);
-  const [selectedMode, setSelectedMode] = useState<GameModeChoice | null>(() => preselectedMode);
+  const [prevQueryKey, setPrevQueryKey] = useState(queryKey);
+  const [optimisticMode, setOptimisticMode] = useState<{
+    fromQueryKey: string;
+    mode: GameModeChoice;
+  } | null>(null);
+
+  if (prevQueryKey !== queryKey) {
+    setPrevQueryKey(queryKey);
+    if (optimisticMode !== null) {
+      setOptimisticMode(null);
+    }
+  }
+
+  const selectedMode: GameModeChoice | null = isModeStep
+    ? optimisticMode && optimisticMode.fromQueryKey === queryKey
+      ? optimisticMode.mode
+      : step.preselectedMode
+    : null;
 
   const [hostName, setHostName] = useState('');
   const [roomName, setRoomName] = useState('');
@@ -523,12 +539,6 @@ export function HomeWizard() {
   const joiningRef = useRef(false);
 
   useEffect(() => {
-    if (isModeStep) {
-      setSelectedMode(preselectedMode);
-    }
-  }, [isModeStep, preselectedMode, queryKey]);
-
-  useEffect(() => {
     if (isJoinStep) {
       joiningRef.current = false;
       setJoining(false);
@@ -541,6 +551,7 @@ export function HomeWizard() {
     if (!welcomeChoice) {
       return;
     }
+    setOptimisticMode(null);
     if (welcomeChoice === 'host') {
       router.push(buildStepHref({ kind: 'mode', preselectedMode: null }));
       return;
@@ -555,6 +566,7 @@ export function HomeWizard() {
     if (!selectedMode) {
       return;
     }
+    setOptimisticMode(null);
     if (selectedMode === 'circle_shuffle') {
       router.push(CIRCLE_SHUFFLE_ENTRY_HREF);
       return;
@@ -649,6 +661,7 @@ export function HomeWizard() {
         ) : (
           <Link
             href="/"
+            onClick={() => setOptimisticMode(null)}
             className="min-h-11 inline-flex items-center text-[17px] sm:text-[18px] font-bold tracking-[-0.015em] text-ink hover:underline underline-offset-4"
           >
             Gift Exchange
@@ -672,11 +685,17 @@ export function HomeWizard() {
           <ModeStep
             selectedMode={selectedMode}
             onSelectMode={(mode) => {
-              setSelectedMode(mode);
+              setOptimisticMode({ fromQueryKey: queryKey, mode });
               setHintError(null);
               setCreateError(null);
+              router.replace(buildStepHref({ kind: 'mode', preselectedMode: mode }), {
+                scroll: false,
+              });
             }}
-            onBack={() => router.push(buildStepHref({ kind: 'welcome' }))}
+            onBack={() => {
+              setOptimisticMode(null);
+              router.push(buildStepHref({ kind: 'welcome' }));
+            }}
             onContinue={handleModeContinue}
           />
         ) : null}
@@ -727,9 +746,10 @@ export function HomeWizard() {
             }}
             onDismissCreateError={() => setCreateError(null)}
             onSubmit={(event) => handleCreateSubmit(event, step.mode)}
-            onBack={() =>
-              router.push(buildStepHref({ kind: 'mode', preselectedMode: step.mode }))
-            }
+            onBack={() => {
+              setOptimisticMode(null);
+              router.push(buildStepHref({ kind: 'mode', preselectedMode: step.mode }));
+            }}
           />
         ) : null}
       </main>
