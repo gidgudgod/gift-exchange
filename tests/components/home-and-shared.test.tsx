@@ -1,8 +1,39 @@
+import { useMemo, useSyncExternalStore } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const pushMock = vi.fn();
+let currentSearch = '';
+const listeners = new Set<() => void>();
+
+function notifyListeners() {
+  for (const listener of listeners) {
+    listener();
+  }
+}
+
+function setMockPath(url: string) {
+  const queryIndex = url.indexOf('?');
+  currentSearch = queryIndex >= 0 ? url.slice(queryIndex + 1) : '';
+  notifyListeners();
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function getSnapshot() {
+  return currentSearch;
+}
+
+const pushMock = vi.fn((url: string) => {
+  if (url === '/' || url.startsWith('/?')) {
+    setMockPath(url);
+  }
+});
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({
@@ -10,6 +41,10 @@ vi.mock('next/navigation', () => ({
     replace: vi.fn(),
     prefetch: vi.fn(),
   }),
+  useSearchParams: () => {
+    const search = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+    return useMemo(() => new URLSearchParams(search), [search]);
+  },
 }));
 
 import HomePage from '@/app/page';
@@ -21,7 +56,13 @@ import { GIFT_EMOJIS } from '@/lib/content';
 
 describe('Home screen and shared components', () => {
   beforeEach(() => {
-    pushMock.mockReset();
+    pushMock.mockClear();
+    pushMock.mockImplementation((url: string) => {
+      if (url === '/' || url.startsWith('/?')) {
+        setMockPath(url);
+      }
+    });
+    setMockPath('/');
     localStorage.clear();
     vi.restoreAllMocks();
   });
@@ -32,39 +73,53 @@ describe('Home screen and shared components', () => {
     localStorage.clear();
   });
 
-  it('links directly to /circle-shuffle and normalizes lowercase join codes to /room/ABCD', async () => {
+  it('starts on Step 1 Welcome with Continue disabled, handles Join validation/edit recovery, and supports Back', async () => {
     const user = userEvent.setup();
     render(<HomePage />);
 
-    expect(screen.getByRole('link', { name: /circle shuffle/i })).toHaveAttribute(
-      'href',
-      '/circle-shuffle',
-    );
+    const continueBtn = screen.getByRole('button', { name: /continue/i });
+    expect(continueBtn).toBeDisabled();
+
+    const hostBtn = screen.getByRole('button', { name: /host \/ start a game/i });
+    const joinCardBtn = screen.getByRole('button', { name: /join a room/i });
+    expect(hostBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(joinCardBtn).toHaveAttribute('aria-pressed', 'false');
+
+    await user.click(joinCardBtn);
+    expect(joinCardBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(continueBtn).toBeEnabled();
+
+    await user.click(continueBtn);
+    expect(pushMock).toHaveBeenCalledWith('/?step=join');
 
     const codeInput = screen.getByLabelText(/room code/i);
-    await user.type(codeInput, 'abcd');
-    await user.click(screen.getByRole('button', { name: /join room/i }));
-    expect(pushMock).toHaveBeenCalledWith('/room/ABCD');
-  });
+    await user.type(codeInput, 'AB01');
+    const joinSubmitBtn = screen.getByRole('button', { name: /join room/i });
+    await user.click(joinSubmitBtn);
+    expect(pushMock).not.toHaveBeenCalledWith('/room/AB01');
+    expect(screen.getByRole('alert')).toHaveTextContent(/4-character room code/i);
 
-  it('normalizes space-padded lowercase join codes when typed or pasted into Join Room', async () => {
-    const user = userEvent.setup();
-    render(<HomePage />);
+    await user.clear(codeInput);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /join room/i })).toBeEnabled();
 
-    const codeInput = screen.getByLabelText(/room code/i);
     await user.type(codeInput, ' abcd ');
     await user.click(screen.getByRole('button', { name: /join room/i }));
     expect(pushMock).toHaveBeenCalledWith('/room/ABCD');
 
-    pushMock.mockReset();
+    pushMock.mockClear();
     await user.clear(codeInput);
     await user.click(codeInput);
     await user.paste(' wxyz ');
     await user.click(screen.getByRole('button', { name: /join room/i }));
     expect(pushMock).toHaveBeenCalledWith('/room/WXYZ');
+
+    await user.click(screen.getByRole('button', { name: /back/i }));
+    expect(pushMock).toHaveBeenCalledWith('/');
+    expect(screen.getByRole('button', { name: /host \/ start a game/i })).toBeInTheDocument();
   });
 
-  it('validates ambiguous join codes and supports creating a Mystery Box room with hint and session persistence', async () => {
+  it('walks Host step flow across all 4 modes, preserves setup state on Back, and creates a Mystery Box room', async () => {
     const user = userEvent.setup();
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(
       new Response(
@@ -107,20 +162,25 @@ describe('Home screen and shared components', () => {
 
     render(<HomePage />);
 
-    // Invalid code containing ambiguous '0' or too short should not navigate
-    const codeInput = screen.getByLabelText(/room code/i);
-    await user.type(codeInput, 'AB01');
-    await user.click(screen.getByRole('button', { name: /join room/i }));
-    expect(pushMock).not.toHaveBeenCalled();
-    expect(screen.getByRole('alert')).toHaveTextContent(/4-character room code/i);
+    await user.click(screen.getByRole('button', { name: /host \/ start a game/i }));
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(pushMock).toHaveBeenCalledWith('/?step=mode');
 
-    // Chain Spin selected by default -> GiftHintPicker hidden until switching to Mystery Box Pick
-    expect(screen.queryByRole('button', { name: 'Cozy' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /chain spin/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /mystery box pick/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /scratch & trade/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /circle shuffle/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /continue/i })).toBeDisabled();
 
-    await user.click(screen.getByRole('button', { name: /mystery box pick/i }));
+    const mysteryBoxBtn = screen.getByRole('button', { name: /mystery box pick/i });
+    await user.click(mysteryBoxBtn);
+    expect(mysteryBoxBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /continue/i })).toBeEnabled();
+
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(pushMock).toHaveBeenCalledWith('/?step=setup&mode=mystery_box');
+
     expect(screen.getByRole('button', { name: 'Cozy' })).toBeInTheDocument();
-
-    // Toggling MC / Host only hides GiftHintPicker, toggling back reveals it
     await user.click(screen.getByRole('button', { name: /mc \/ host only/i }));
     expect(screen.queryByRole('button', { name: 'Cozy' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /i'm joining the exchange/i }));
@@ -128,6 +188,19 @@ describe('Home screen and shared components', () => {
 
     await user.type(screen.getByLabelText(/your name/i), 'Sam');
     await user.type(screen.getByLabelText(/room name/i), 'Winter Swap');
+
+    await user.click(screen.getByRole('button', { name: /back/i }));
+    expect(pushMock).toHaveBeenCalledWith('/?step=mode&mode=mystery_box');
+    expect(screen.getByRole('button', { name: /mystery box pick/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: /continue/i })).toBeEnabled();
+
+    await user.click(screen.getByRole('button', { name: /continue/i }));
+    expect(screen.getByLabelText(/your name/i)).toHaveValue('Sam');
+    expect(screen.getByLabelText(/room name/i)).toHaveValue('Winter Swap');
+
     await user.click(screen.getByRole('button', { name: 'Cozy' }));
     await user.click(screen.getByRole('button', { name: /create room/i }));
 
@@ -142,6 +215,36 @@ describe('Home screen and shared components', () => {
       playerSecret: 'secret-1',
     });
     expect(pushMock).toHaveBeenCalledWith('/room/WXYZ');
+  });
+
+  it('launches Circle Shuffle from Select Mode and safely falls back on malformed query params', async () => {
+    const user = userEvent.setup();
+
+    setMockPath('/?step=mode&mode=circle_shuffle');
+    render(<HomePage />);
+    expect(screen.getByRole('button', { name: /circle shuffle/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    const continueBtn = screen.getByRole('button', { name: /continue/i });
+    expect(continueBtn).toBeEnabled();
+    await user.click(continueBtn);
+    expect(pushMock).toHaveBeenCalledWith('/circle-shuffle?from=mode');
+
+    cleanup();
+    setMockPath('/?step=bogus');
+    render(<HomePage />);
+    expect(screen.getByRole('button', { name: /host \/ start a game/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /continue/i })).toBeDisabled();
+
+    cleanup();
+    setMockPath('/?step=setup&mode=circle_shuffle');
+    render(<HomePage />);
+    expect(screen.getByRole('button', { name: /circle shuffle/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: /continue/i })).toBeEnabled();
   });
 
   it('updates hint via 1-tap preset chips and emoji tiles in GiftHintPicker, and renders SVG QR + Copy Link in RoomQrCode', async () => {
@@ -301,6 +404,7 @@ describe('Home screen and shared components', () => {
       );
     vi.stubGlobal('fetch', fetchMock);
 
+    setMockPath('/?step=setup&mode=chain_spin');
     render(<HomePage />);
     await user.type(screen.getByLabelText(/your name/i), 'Sam');
 
