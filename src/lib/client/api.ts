@@ -157,6 +157,7 @@ export async function fetchRoom(
   const response = await executeFetch(`/api/rooms/${normalized}${query}`, {
     method: 'GET',
     headers,
+    cache: 'no-store',
   });
 
   if (response.status === 304) {

@@ -22,6 +22,7 @@ export interface UseRoomPollResult {
   sessionExpiredMessage: string | null;
   actionBusy: boolean;
   clearNotice: () => void;
+  clearError: () => void;
   applyJoinedSession: (session: StoredSession, state: SanitizedRoomState) => void;
   runAction: (action: RoomAction) => Promise<boolean>;
   refreshNow: () => Promise<void>;
@@ -77,6 +78,8 @@ export function useRoomPoll(
   const mutationEpochRef = useRef(0);
   const roomEpochRef = useRef(0);
   const inFlightActionsRef = useRef(0);
+  const inFlightPollRef = useRef(false);
+  const pollStartedAtRef = useRef(0);
   const actionBusyRef = useRef(false);
   const errorSourceRef = useRef<'poll' | 'action' | null>(null);
 
@@ -195,8 +198,12 @@ export function useRoomPoll(
 
       const seq = ++requestSeqRef.current;
       const startEpoch = mutationEpochRef.current;
+      const startRoomEpoch = roomEpochRef.current;
       const activeSession = sessionRef.current;
       const currentVersion = versionRef.current;
+
+      inFlightPollRef.current = true;
+      pollStartedAtRef.current = Date.now();
 
       try {
         const res = await fetchRoom(activeCode, {
@@ -281,6 +288,10 @@ export function useRoomPoll(
             ? error.message
             : 'Unable to load room.',
         );
+      } finally {
+        if (seq === requestSeqRef.current && startRoomEpoch === roomEpochRef.current) {
+          inFlightPollRef.current = false;
+        }
       }
     },
     [applyJoinedState, applyNotFound, handleInvalidSession],
@@ -304,6 +315,8 @@ export function useRoomPoll(
       actionSeqRef.current += 1;
       mutationEpochRef.current += 1;
       inFlightActionsRef.current = 0;
+      inFlightPollRef.current = false;
+      pollStartedAtRef.current = 0;
       actionBusyRef.current = false;
       errorSourceRef.current = null;
 
@@ -338,6 +351,9 @@ export function useRoomPoll(
       if (statusRef.current === 'not_found' || inFlightActionsRef.current > 0) {
         return;
       }
+      if (inFlightPollRef.current && Date.now() - pollStartedAtRef.current < 8000) {
+        return;
+      }
       void refreshRef.current(false);
     }, intervalMs);
 
@@ -357,6 +373,8 @@ export function useRoomPoll(
     return () => {
       mountedRef.current = false;
       requestSeqRef.current += 1;
+      inFlightPollRef.current = false;
+      pollStartedAtRef.current = 0;
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
@@ -364,6 +382,11 @@ export function useRoomPoll(
 
   const clearNotice = useCallback(() => {
     setNotice(null);
+  }, []);
+
+  const clearError = useCallback(() => {
+    errorSourceRef.current = null;
+    setErrorMessage(null);
   }, []);
 
   const applyJoinedSession = useCallback(
@@ -374,6 +397,8 @@ export function useRoomPoll(
       }
 
       requestSeqRef.current += 1;
+      inFlightPollRef.current = false;
+      pollStartedAtRef.current = 0;
       actionSeqRef.current += 1;
       mutationEpochRef.current += 1;
       sessionRef.current = nextSession;
@@ -397,6 +422,8 @@ export function useRoomPoll(
       inFlightActionsRef.current += 1;
       mutationEpochRef.current += 1;
       requestSeqRef.current += 1;
+      inFlightPollRef.current = false;
+      pollStartedAtRef.current = 0;
       errorSourceRef.current = null;
       const myActionSeq = ++actionSeqRef.current;
 
@@ -471,6 +498,7 @@ export function useRoomPoll(
     sessionExpiredMessage,
     actionBusy,
     clearNotice,
+    clearError,
     applyJoinedSession,
     runAction,
     refreshNow,

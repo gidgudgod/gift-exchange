@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
@@ -80,14 +80,20 @@ export default function HomePage() {
   const [hintError, setHintError] = useState<string | null>(null);
   const [createError, setCreateError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const creatingRef = useRef(false);
 
   const [joinCode, setJoinCode] = useState('');
   const [joinError, setJoinError] = useState<string | null>(null);
+  const [joining, setJoining] = useState(false);
+  const joiningRef = useRef(false);
 
   const needsHint = hostIsPlaying && mode !== 'chain_spin';
 
   async function handleCreateSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (creatingRef.current || creating) {
+      return;
+    }
     setCreateError(null);
     setHintError(null);
 
@@ -118,6 +124,7 @@ export default function HomePage() {
       validatedHint = { emoji, word };
     }
 
+    creatingRef.current = true;
     setCreating(true);
     try {
       const created = await createRoom({
@@ -139,17 +146,23 @@ export default function HomePage() {
         setCreateError('Could not create room. Please try again.');
       }
     } finally {
+      creatingRef.current = false;
       setCreating(false);
     }
   }
 
   function handleJoinSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (joiningRef.current || joining) {
+      return;
+    }
     const normalized = joinCode.trim().toUpperCase();
     if (!isValidJoinCode(normalized)) {
       setJoinError('Enter a valid 4-character room code (A–Z, 2–9; excludes 0, O, 1, I, L).');
       return;
     }
+    joiningRef.current = true;
+    setJoining(true);
     setJoinError(null);
     router.push(`/room/${normalized}`);
   }
@@ -380,6 +393,10 @@ export default function HomePage() {
                 onChange={(e) => {
                   setJoinCode(e.target.value.toUpperCase());
                   if (joinError) setJoinError(null);
+                  if (joiningRef.current) {
+                    joiningRef.current = false;
+                    setJoining(false);
+                  }
                 }}
                 placeholder="WXYZ"
                 className={`w-full min-h-12 rounded-2xl bg-paper-white px-4 py-3 font-mono text-2xl font-bold uppercase tracking-[0.12em] text-ink border-[1.5px] ${
@@ -399,9 +416,10 @@ export default function HomePage() {
 
             <button
               type="submit"
-              className="w-full min-h-12 rounded-2xl bg-ink text-bone-cream hover:bg-charcoal hover:text-paper-white px-5 py-3.5 text-base font-semibold tracking-[-0.015em] transition-colors duration-100"
+              disabled={joining}
+              className="w-full min-h-12 rounded-2xl bg-ink text-bone-cream hover:bg-charcoal hover:text-paper-white px-5 py-3.5 text-base font-semibold tracking-[-0.015em] transition-colors duration-100 disabled:opacity-45 disabled:cursor-not-allowed"
             >
-              Join Room
+              {joining ? 'Joining Room...' : 'Join Room'}
             </button>
           </form>
         </section>

@@ -214,6 +214,28 @@ describe('Circle Shuffle (1-Phone Mode)', () => {
 
     triggerVibration([150, 80, 200], true);
     expect(vibrateMock).toHaveBeenCalledWith([150, 80, 200]);
+
+    // iOS Safari 'interrupted' AudioContext state resumes on both fresh creation and cached reuse
+    const interruptedResume = vi.fn().mockResolvedValue(undefined);
+    let interruptedState = 'interrupted';
+    class InterruptedAudioContext {
+      get state() {
+        return interruptedState;
+      }
+      currentTime = 0;
+      destination = {};
+      resume = interruptedResume;
+      close = vi.fn().mockResolvedValue(undefined);
+      createOscillator = createOscillator;
+      createGain = createGain;
+    }
+
+    vi.stubGlobal('AudioContext', InterruptedAudioContext);
+    playPromptTick(true);
+    expect(interruptedResume).toHaveBeenCalledTimes(1);
+    playFinaleBuzzer(true);
+    expect(interruptedResume).toHaveBeenCalledTimes(2);
+    interruptedState = 'closed';
   });
 
   it('cycles through the entire shuffled deck without immediate repeats and respects the Sound & Vibration toggle', async () => {

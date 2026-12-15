@@ -1,9 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ROOM_MODE_MAP } from '@/components/room/mode-meta';
 import { HandoffCard } from '@/components/ui/HandoffCard';
-import type { ChainSpinState, RoomAction, SanitizedRoomState } from '@/lib/types';
+import type { RoomAction, SanitizedRoomState } from '@/lib/types';
 
 export interface ChainSpinViewProps {
   state: SanitizedRoomState;
@@ -41,24 +41,39 @@ function truncateWedgeLabel(name: string, total: number): string {
   return `${name.slice(0, Math.max(1, maxLength - 1))}…`;
 }
 
-function computeSpinRotation(lastSpin: ChainSpinState['lastSpin']): number {
-  if (!lastSpin) {
-    return 0;
-  }
-  let hash = 0;
-  for (let i = 0; i < lastSpin.selectedId.length; i += 1) {
-    hash = (hash * 31 + lastSpin.selectedId.charCodeAt(i)) % 360;
-  }
-  return lastSpin.spinId * 1080 + ((hash + 45) % 360);
-}
-
 /**
  * Mode 01 (Chain Spin) live roulette wheel, turn announcements, host rescue, and finished gift loop.
  */
 export function ChainSpinView({ state, onAction, actionBusy }: ChainSpinViewProps) {
   const [confirmKey, setConfirmKey] = useState<string | null>(null);
+  const [settledSpinId, setSettledSpinId] = useState<number | null>(
+    () => state.chainSpin?.lastSpin?.spinId ?? null,
+  );
   const modeMeta = ROOM_MODE_MAP.chain_spin;
   const chainSpin = state.chainSpin;
+  const lastSpin = chainSpin?.lastSpin ?? null;
+  const lastSpinId = lastSpin?.spinId ?? null;
+
+  useEffect(() => {
+    if (lastSpinId === null) {
+      if (settledSpinId !== null) {
+        setSettledSpinId(null);
+      }
+      return;
+    }
+
+    if (lastSpinId === settledSpinId) {
+      return;
+    }
+
+    const timerId = window.setTimeout(() => {
+      setSettledSpinId(lastSpinId);
+    }, 2400);
+
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [lastSpinId, settledSpinId]);
 
   const nameById = new Map(state.players.map((player) => [player.id, player.name]));
   const getName = (id: string) => nameById.get(id) ?? 'Player';
@@ -111,16 +126,14 @@ export function ChainSpinView({ state, onAction, actionBusy }: ChainSpinViewProp
                   <li
                     key={`${link.giverId}-${link.receiverId}-${indexLabel}`}
                     className={`rounded-2xl px-4 py-3 flex items-center justify-between gap-3 ${
-                      involvesMe
-                        ? 'bg-sage text-ink border-[1.5px] border-ink'
-                        : 'bg-bone-cream text-ink'
+                      involvesMe ? 'bg-sage text-ink' : 'bg-bone-cream text-ink'
                     }`}
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <span className="rounded-3xl bg-ink text-bone-cream px-2.5 py-1 font-mono text-xs font-bold tabular-nums shrink-0">
                         {indexLabel}
                       </span>
-                      <p className="text-base font-medium leading-[1.38] tracking-[-0.015em] break-words">
+                      <p className="min-w-0 text-base font-medium leading-[1.38] tracking-[-0.015em] break-words">
                         <span className="font-semibold">{giverName}</span>{' '}
                         <span aria-hidden="true">→</span>
                         <span className="sr-only">gives to</span>{' '}
@@ -149,7 +162,29 @@ export function ChainSpinView({ state, onAction, actionBusy }: ChainSpinViewProp
   const startPlayerName = getName(chainSpin.startPlayerId);
   const isMyTurn = state.me.id === chainSpin.currentSpinnerId;
   const hasUnvisited = chainSpin.unvisitedIds.length > 0;
-  const spinRotationDeg = computeSpinRotation(chainSpin.lastSpin);
+  const isRevealingSpin = lastSpin !== null && lastSpin.spinId !== settledSpinId;
+
+  const rawCandidateIds =
+    isRevealingSpin && lastSpin
+      ? [...chainSpin.unvisitedIds, lastSpin.selectedId]
+      : chainSpin.unvisitedIds;
+  const candidateSet = new Set(rawCandidateIds);
+  const orderedFromPlayers = state.players
+    .map((player) => player.id)
+    .filter((id) => candidateSet.has(id));
+  const orderedPlayerSet = new Set(orderedFromPlayers);
+  const extraIds = [...candidateSet].filter((id) => !orderedPlayerSet.has(id));
+  const wheelCandidateIds = [...orderedFromPlayers, ...extraIds];
+
+  let spinRotationDeg = 0;
+  if (isRevealingSpin && lastSpin && wheelCandidateIds.length > 0) {
+    const selectedIndex = wheelCandidateIds.indexOf(lastSpin.selectedId);
+    if (selectedIndex >= 0) {
+      const sliceDeg = 360 / wheelCandidateIds.length;
+      const midDeg = (selectedIndex + 0.5) * sliceDeg;
+      spinRotationDeg = lastSpin.spinId * 1080 + ((360 - midDeg) % 360);
+    }
+  }
 
   const turnKey = `${chainSpin.currentSpinnerId}:${chainSpin.lastSpin?.spinId ?? 0}:${chainSpin.unvisitedIds.length}`;
   const isConfirmingRescue = confirmKey === turnKey;
@@ -179,26 +214,30 @@ export function ChainSpinView({ state, onAction, actionBusy }: ChainSpinViewProp
         </p>
       </div>
 
-      {hasUnvisited ? (
+      {wheelCandidateIds.length > 0 ? (
         <div className="rounded-2xl bg-paper-white border-[1.5px] border-ink p-4 flex flex-col items-center gap-3">
           <svg
             viewBox="0 0 320 320"
             role="img"
-            aria-label={`Chain Spin wheel with ${chainSpin.unvisitedIds.length} unvisited players`}
+            aria-label={`Chain Spin wheel with ${wheelCandidateIds.length} ${wheelCandidateIds.length === 1 ? 'player' : 'players'}`}
             className="w-full max-w-[300px] h-auto"
           >
             <polygon points="148,6 172,6 160,32" fill="#0e0e0e" />
 
             <g
-              className="transition-transform duration-[2400ms] ease-[cubic-bezier(0.12,0.85,0.18,1)] motion-reduce:transition-none"
+              className={
+                isRevealingSpin
+                  ? 'transition-transform duration-[2400ms] ease-[cubic-bezier(0.12,0.85,0.18,1)] motion-reduce:transition-none'
+                  : 'transition-none'
+              }
               style={{
                 transform: `rotate(${spinRotationDeg}deg)`,
                 transformOrigin: `${WHEEL_CX}px ${WHEEL_CY}px`,
               }}
             >
-              {chainSpin.unvisitedIds.length === 1 ? (
+              {wheelCandidateIds.length === 1 ? (
                 (() => {
-                  const playerId = chainSpin.unvisitedIds[0]!;
+                  const playerId = wheelCandidateIds[0]!;
                   const wedge = getWedgeStyle(0, 1);
                   const playerName = getName(playerId);
                   return (
@@ -227,8 +266,8 @@ export function ChainSpinView({ state, onAction, actionBusy }: ChainSpinViewProp
                 })()
               ) : (
                 <>
-                  {chainSpin.unvisitedIds.map((playerId, index) => {
-                    const total = chainSpin.unvisitedIds.length;
+                  {wheelCandidateIds.map((playerId, index) => {
+                    const total = wheelCandidateIds.length;
                     const sliceDeg = 360 / total;
                     const startDeg = index * sliceDeg;
                     const endDeg = (index + 1) * sliceDeg;
@@ -287,8 +326,9 @@ export function ChainSpinView({ state, onAction, actionBusy }: ChainSpinViewProp
           <p className="text-xs font-semibold uppercase tracking-[0.08em] text-charcoal">
             Final Connection
           </p>
-          <p className="font-sans font-semibold text-xl leading-[1.2] tracking-[-0.02em] text-ink">
-            {startPlayerName} <span aria-hidden="true">→</span> {currentSpinnerName}
+          <p className="font-sans font-semibold text-xl leading-[1.2] tracking-[-0.02em] text-ink break-words">
+            {startPlayerName} <span aria-hidden="true">→</span>
+            <span className="sr-only">gives to</span> {currentSpinnerName}
           </p>
           <p className="text-base leading-[1.38] text-charcoal">
             Everyone has been spun! {currentSpinnerName} closes the loop to finish the round.
@@ -362,14 +402,14 @@ export function ChainSpinView({ state, onAction, actionBusy }: ChainSpinViewProp
               return (
                 <li
                   key={`${link.giverId}-${link.receiverId}-${indexLabel}`}
-                  className="flex items-center gap-2.5 text-sm font-medium"
+                  className="flex items-center gap-2.5 text-sm font-medium min-w-0"
                 >
-                  <span className="rounded-3xl bg-ink text-bone-cream px-2 py-0.5 font-mono text-xs font-bold tabular-nums">
+                  <span className="rounded-3xl bg-ink text-bone-cream px-2 py-0.5 font-mono text-xs font-bold tabular-nums shrink-0">
                     {indexLabel}
                   </span>
-                  <span>
-                    {getName(link.giverId)} <span aria-hidden="true">→</span>{' '}
-                    {getName(link.receiverId)}
+                  <span className="min-w-0 break-words">
+                    {getName(link.giverId)} <span aria-hidden="true">→</span>
+                    <span className="sr-only">gives to</span> {getName(link.receiverId)}
                   </span>
                 </li>
               );

@@ -36,7 +36,7 @@ function getOrCreateAudioContext(): AudioContext | null {
     cachedAudioCtor === AudioCtx &&
     cachedAudioContext.state !== 'closed'
   ) {
-    if (cachedAudioContext.state === 'suspended') {
+    if (cachedAudioContext.state !== 'running') {
       try {
         void cachedAudioContext.resume?.().catch(() => {});
       } catch {
@@ -58,8 +58,12 @@ function getOrCreateAudioContext(): AudioContext | null {
     const ctx = new AudioCtx();
     cachedAudioContext = ctx;
     cachedAudioCtor = AudioCtx;
-    if (ctx.state === 'suspended') {
-      void ctx.resume?.().catch(() => {});
+    if (ctx.state !== 'closed' && ctx.state !== 'running') {
+      try {
+        void ctx.resume?.().catch(() => {});
+      } catch {
+        // Ignore resume rejections outside user gestures.
+      }
     }
     return ctx;
   } catch {

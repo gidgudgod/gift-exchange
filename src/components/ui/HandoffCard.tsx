@@ -31,7 +31,7 @@ export function HandoffCard({
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="rounded-2xl bg-forest text-paper-white p-5 flex flex-col justify-between gap-3">
+          <div className="min-w-0 rounded-2xl bg-forest text-paper-white p-5 flex flex-col justify-between gap-3">
             <div className="space-y-2">
               <p className="text-xs font-semibold uppercase tracking-[0.08em]">
                 You receive from
@@ -48,7 +48,7 @@ export function HandoffCard({
             ) : null}
           </div>
 
-          <div className="rounded-2xl bg-cocoa-slate text-bone-cream p-5 flex flex-col justify-between gap-3">
+          <div className="min-w-0 rounded-2xl bg-cocoa-slate text-bone-cream p-5 flex flex-col justify-between gap-3">
             <div className="space-y-2">
               <p className="text-xs font-semibold uppercase tracking-[0.08em]">
                 Give your gift to

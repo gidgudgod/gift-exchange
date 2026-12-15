@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -257,5 +257,63 @@ describe('Home screen and shared components', () => {
     expect(toastContainer.querySelector('.bg-crimson')).not.toBeNull();
     await user.click(screen.getByRole('button', { name: /dismiss/i }));
     expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
+  it('prevents duplicate POSTs on rapid double-submit of Create Room and resets guard on failure', async () => {
+    const user = userEvent.setup();
+    let resolveFirst!: (value: Response) => void;
+    const pendingFirst = new Promise<Response>((res) => {
+      resolveFirst = res;
+    });
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(() => pendingFirst)
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            roomCode: 'ABCD',
+            playerId: 'p1',
+            playerSecret: 'sec1',
+            hostPin: '1234',
+            state: {
+              code: 'ABCD',
+              roomName: 'Party',
+              mode: 'chain_spin',
+              phase: 'lobby',
+              version: 1,
+              hostPin: '1234',
+              hostIsPlaying: true,
+              me: { id: 'p1', name: 'Sam', isHost: true, isPlaying: true, hint: null },
+              players: [],
+              activePlayerCount: 1,
+              minPlayers: 3,
+              maxPlayers: 60,
+              missingHintNames: [],
+              chainSpin: null,
+              mysteryBox: null,
+              scratchTrade: null,
+              handoff: null,
+              updatedAt: 1700000000000,
+            },
+          }),
+          { status: 201, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<HomePage />);
+    await user.type(screen.getByLabelText(/your name/i), 'Sam');
+
+    const createForm = screen.getByRole('button', { name: /create room/i }).closest('form')!;
+    fireEvent.submit(createForm);
+    fireEvent.submit(createForm);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    resolveFirst(new Response(JSON.stringify({ code: 'INTERNAL_ERROR', error: 'Retry' }), { status: 500 }));
+    await screen.findByText('Retry');
+
+    await user.click(screen.getByRole('button', { name: /create room/i }));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(pushMock).toHaveBeenCalledWith('/room/ABCD');
   });
 });

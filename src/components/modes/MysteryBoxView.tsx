@@ -157,7 +157,7 @@ export function MysteryBoxView({ state, onAction, actionBusy }: MysteryBoxViewPr
             type="button"
             disabled={!canPickNow}
             onClick={() => void onAction({ type: 'pick_box', boxId: box.boxId })}
-            className={`min-w-0 rounded-2xl bg-pulse-violet text-paper-white border-2 border-transparent hover:border-ink p-4 min-h-[104px] flex flex-col items-center justify-center gap-1.5 text-center transition-colors duration-100 disabled:cursor-not-allowed ${
+            className={`min-w-0 rounded-2xl bg-pulse-violet text-paper-white border-2 border-transparent enabled:hover:border-ink p-4 min-h-[104px] flex flex-col items-center justify-center gap-1.5 text-center transition-colors duration-100 disabled:cursor-not-allowed ${
               actionBusy ? 'disabled:opacity-45' : 'disabled:opacity-80'
             }`}
           >

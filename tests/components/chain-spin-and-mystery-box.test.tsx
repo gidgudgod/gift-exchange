@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -162,6 +162,7 @@ describe('ChainSpinView and MysteryBoxView', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     cleanup();
     vi.unstubAllGlobals();
     localStorage.clear();
@@ -185,8 +186,9 @@ describe('ChainSpinView and MysteryBoxView', () => {
     await user.click(screen.getByRole('button', { name: /^spin$/i }));
     expect(onAction).toHaveBeenCalledWith({ type: 'spin' });
 
-    // Rerender with 1 unvisited player (renders clean full circle instead of 360deg path arc)
+    // Rerender with spinId: 1: p2 stays on the wheel and lands under top 12 o'clock pointer for 2400ms before settling to ['p3']
     onAction.mockClear();
+    vi.useFakeTimers();
     rerender(
       <ChainSpinView
         state={makeChainSpinRoom(
@@ -208,8 +210,36 @@ describe('ChainSpinView and MysteryBoxView', () => {
     expect(
       screen.getByText(/ben, hand your gift to alex! next up: ben spins\./i),
     ).toBeInTheDocument();
+    const wheelSvg = container.querySelector('svg');
+    expect(wheelSvg).not.toBeNull();
+    expect(container.querySelectorAll('svg path').length).toBe(2);
+    expect(Array.from(container.querySelectorAll('svg text')).map((el) => el.textContent)).toEqual([
+      'Ben',
+      'Cara',
+    ]);
+
+    const rotorDuringSpin = container.querySelector('svg > g') as SVGGElement | null;
+    expect(rotorDuringSpin).not.toBeNull();
+    const spinTransformMatch = rotorDuringSpin!.style.transform.match(/rotate\(([-\d.]+)deg\)/);
+    expect(spinTransformMatch).not.toBeNull();
+    const spinRotationDeg = Number(spinTransformMatch![1]);
+    // Pre-spin wheel has ['p2', 'p3']: sliceDeg = 180, p2 midDeg = 90 -> midDeg + rotation === 0 (mod 360)
+    expect((90 + spinRotationDeg) % 360).toBe(0);
+    // Spin button for currentSpinnerId remains interactive during the 2400ms reveal window
+    expect(screen.getByRole('button', { name: /^spin$/i })).toBeEnabled();
+
+    act(() => {
+      vi.advanceTimersByTime(2400);
+    });
+    vi.useRealTimers();
+
     expect(container.querySelectorAll('svg path').length).toBe(0);
     expect(container.querySelectorAll('svg circle').length).toBeGreaterThanOrEqual(1);
+    const rotorSettled = container.querySelector('svg > g') as SVGGElement | null;
+    expect(rotorSettled!.style.transform).toBe('rotate(0deg)');
+    expect(Array.from(container.querySelectorAll('svg text')).map((el) => el.textContent)).toEqual([
+      'Cara',
+    ]);
 
     // Rerender as final player (unvisitedIds: [])
     rerender(
@@ -647,7 +677,7 @@ describe('ChainSpinView and MysteryBoxView', () => {
     const onAction = vi.fn().mockResolvedValue(true);
 
     // Waiting player in Chain Spin cannot spin or use host rescue
-    const { rerender } = render(
+    render(
       <ChainSpinView
         state={makeChainSpinRoom({
           me: { id: 'p2', name: 'Ben', isHost: false, isPlaying: true, hint: null },
@@ -737,7 +767,6 @@ describe('ChainSpinView and MysteryBoxView', () => {
     expect(onAction).toHaveBeenCalledWith({ type: 'golden_swap', decision: 'keep' });
 
     // Verify RoomClient routes mode: 'scratch_trade' to ScratchTradeView (waiting state when scratchTrade is null)
-    expect(rerender).toBeDefined();
     cleanup();
     localStorage.setItem(
       'gift-exchange:session:TRDE',

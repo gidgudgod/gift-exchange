@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { GiftHintPicker } from '@/components/room/GiftHintPicker';
 import { ROOM_MODE_MAP, validateClientGiftHint } from '@/components/room/mode-meta';
 import { ToastBanner } from '@/components/ui/ToastBanner';
@@ -51,16 +51,21 @@ export function JoinOrReclaimView({
   const [hintError, setHintError] = useState<string | null>(null);
   const [joinError, setJoinError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
+  const joiningRef = useRef(false);
 
   const [reclaimOpen, setReclaimOpen] = useState(false);
   const [pin, setPin] = useState('');
   const [reclaimError, setReclaimError] = useState<string | null>(null);
   const [reclaiming, setReclaiming] = useState(false);
+  const reclaimingRef = useRef(false);
 
   const modeMeta = ROOM_MODE_MAP[preview.mode];
 
   async function handleJoinSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (joiningRef.current || joining) {
+      return;
+    }
     setJoinError(null);
     setHintError(null);
 
@@ -80,6 +85,7 @@ export function JoinOrReclaimView({
       validatedHint = checked.hint;
     }
 
+    joiningRef.current = true;
     setJoining(true);
     try {
       const res = await joinRoomApi(roomCode, {
@@ -100,12 +106,16 @@ export function JoinOrReclaimView({
         setJoinError('Could not join room. Please try again.');
       }
     } finally {
+      joiningRef.current = false;
       setJoining(false);
     }
   }
 
   async function handleReclaimSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (reclaimingRef.current || reclaiming) {
+      return;
+    }
     setReclaimError(null);
 
     const trimmedPin = pin.trim();
@@ -114,6 +124,7 @@ export function JoinOrReclaimView({
       return;
     }
 
+    reclaimingRef.current = true;
     setReclaiming(true);
     try {
       const res = await reclaimHostApi(roomCode, trimmedPin);
@@ -127,6 +138,7 @@ export function JoinOrReclaimView({
     } catch (error) {
       setReclaimError(getReclaimErrorMessage(error));
     } finally {
+      reclaimingRef.current = false;
       setReclaiming(false);
     }
   }

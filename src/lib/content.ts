@@ -13,6 +13,9 @@ export const DEFAULT_FALLBACK_HINT: GiftHint = {
   word: 'Mystery',
 };
 
+export const TRADE_BLOCKED_NOTICE =
+  "That swap can't be completed — try trading with someone else!";
+
 export const MIN_PLAYERS_BY_MODE: Record<RoomMode, number> = {
   chain_spin: 3,
   mystery_box: 3,

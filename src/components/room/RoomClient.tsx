@@ -9,6 +9,7 @@ import { LobbyView } from '@/components/room/LobbyView';
 import { ROOM_MODE_MAP } from '@/components/room/mode-meta';
 import { ToastBanner } from '@/components/ui/ToastBanner';
 import { useRoomPoll } from '@/hooks/useRoomPoll';
+import { TRADE_BLOCKED_NOTICE } from '@/lib/content';
 
 export interface RoomClientProps {
   roomCode: string;
@@ -28,6 +29,7 @@ export function RoomClient({ roomCode }: RoomClientProps) {
     sessionExpiredMessage,
     actionBusy,
     clearNotice,
+    clearError,
     applyJoinedSession,
     runAction,
     refreshNow,
@@ -79,12 +81,12 @@ export function RoomClient({ roomCode }: RoomClientProps) {
         {notice ? (
           <ToastBanner
             message={notice}
-            tone={notice.includes("swap can't be completed") ? 'warning' : 'info'}
+            tone={notice === TRADE_BLOCKED_NOTICE ? 'warning' : 'info'}
             onDismiss={clearNotice}
           />
         ) : null}
         {errorMessage && status !== 'error' ? (
-          <ToastBanner message={errorMessage} tone="error" />
+          <ToastBanner message={errorMessage} tone="error" onDismiss={clearError} />
         ) : null}
 
         {status === 'loading' ? (
@@ -94,7 +96,10 @@ export function RoomClient({ roomCode }: RoomClientProps) {
             </p>
             <p className="text-base text-charcoal">
               Connecting to{' '}
-              <span className="font-mono font-bold tracking-[0.12em]">{normalizedCode}</span>.
+              <span className="font-mono font-bold tracking-[0.12em] tabular-nums">
+                {normalizedCode}
+              </span>
+              .
             </p>
           </section>
         ) : null}

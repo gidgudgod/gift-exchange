@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { MIN_PLAYERS_BY_MODE } from '@/lib/content';
+import { MIN_PLAYERS_BY_MODE, TRADE_BLOCKED_NOTICE } from '@/lib/content';
 import type {
   HandoffSummary,
   RoomState,
@@ -11,8 +11,7 @@ import type {
 import { RoomActionError } from './errors';
 import { getActivePlayers, requireHost, requirePlayer } from './lobby';
 
-export const TRADE_BLOCKED_NOTICE =
-  "That swap can't be completed — try trading with someone else!";
+export { TRADE_BLOCKED_NOTICE };
 
 function defaultRng(max: number): number {
   return randomInt(0, max);

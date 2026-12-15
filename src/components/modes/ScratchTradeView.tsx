@@ -175,7 +175,7 @@ export function ScratchTradeView({ state, onAction, actionBusy }: ScratchTradeVi
               return (
                 <div
                   key={player.id}
-                  className={`rounded-2xl bg-paper-white text-ink p-4 space-y-2 ${
+                  className={`min-w-0 rounded-2xl bg-paper-white text-ink p-4 space-y-2 ${
                     isMe ? 'border-2 border-ink' : 'border-[1.5px] border-ink'
                   }`}
                 >

@@ -191,6 +191,7 @@ describe('client session storage and API client', () => {
     const pollZero = await fetchRoom(' abcd ', { secret: 'sec1', version: 0 });
     expect(pollZero).toEqual({ unchanged: true });
     expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/rooms/ABCD?v=0');
+    expect(fetchMock.mock.calls[1]?.[1]?.cache).toBe('no-store');
     const pollHeaders = new Headers(fetchMock.mock.calls[1]?.[1]?.headers);
     expect(pollHeaders.get('x-player-secret')).toBe('sec1');
 
@@ -598,6 +599,7 @@ describe('useRoomPoll and session persistence', () => {
       .mockResolvedValueOnce(notModifiedRes())
       .mockResolvedValueOnce(notModifiedRes())
       .mockResolvedValueOnce(jsonRes({ code: 'INVALID_MOVE', error: 'Wait your turn.' }, 400))
+      .mockResolvedValueOnce(jsonRes({ code: 'INVALID_MOVE', error: 'Wait your turn.' }, 400))
       .mockResolvedValueOnce(notModifiedRes())
       .mockResolvedValueOnce(jsonRes({ joined: true, state: stateV2 }));
     vi.stubGlobal('fetch', fetchMock);
@@ -633,6 +635,17 @@ describe('useRoomPoll and session persistence', () => {
     // 4. Manual refreshNow() clears action errorMessage
     await act(async () => {
       await result.current.refreshNow();
+    });
+    expect(result.current.errorMessage).toBeNull();
+
+    // 4b. clearError() immediately dismisses an action errorMessage
+    await act(async () => {
+      const ok = await result.current.runAction({ type: 'host_reveal' });
+      expect(ok).toBe(false);
+    });
+    expect(result.current.errorMessage).toBe('Wait your turn.');
+    act(() => {
+      result.current.clearError();
     });
     expect(result.current.errorMessage).toBeNull();
 
@@ -730,6 +743,56 @@ describe('useRoomPoll and session persistence', () => {
     });
     expect(result.current.actionBusy).toBe(false);
     expect(result.current.state?.version).toBe(2);
+
+    unmount();
+  });
+
+  it('skips overlapping interval ticks while a slow 2500ms GET is in flight and applies its response cleanly', async () => {
+    const stateV1 = makeState({ version: 1 });
+    const stateV2 = makeState({ version: 2 });
+    const slowIntervalPoll = deferred<Response>();
+
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonRes({ joined: true, state: stateV1 }))
+      .mockImplementationOnce(() => slowIntervalPoll.promise)
+      .mockResolvedValueOnce(notModifiedRes());
+    vi.stubGlobal('fetch', fetchMock);
+
+    saveRoomSession('ABCD', { playerId: 'p1', playerSecret: 'sec1' });
+
+    const { result, unmount } = renderHook(() => useRoomPoll('ABCD', 1750));
+    await flushAsync();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(result.current.state?.version).toBe(1);
+
+    // At 1750ms, interval starts the slow 2500ms GET
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1750);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // At 3500ms (1750ms into the slow GET, before 2500ms), interval tick must NOT fire an overlapping poll
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1750);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // At 4250ms (2500ms after poll started), slow GET resolves and updates state cleanly
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(750);
+      slowIntervalPoll.resolve(jsonRes({ joined: true, state: stateV2 }));
+      for (let i = 0; i < 6; i++) {
+        await Promise.resolve();
+      }
+    });
+    expect(result.current.state?.version).toBe(2);
+
+    // Next interval tick at 5250ms resumes normal polling
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
 
     unmount();
   });

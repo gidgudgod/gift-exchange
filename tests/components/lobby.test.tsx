@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -466,5 +466,74 @@ describe('LobbyView and JoinOrReclaimView', () => {
     await waitFor(() => {
       expect(screen.getByText('Returned to lobby for a new round!')).toBeInTheDocument();
     });
+  });
+
+  it('guards JoinOrReclaimView forms against duplicate rapid submits and lets users dismiss RoomClient action error banners', async () => {
+    const user = userEvent.setup();
+    const onJoined = vi.fn();
+    let resolveJoin!: (value: Response) => void;
+    const pendingJoin = new Promise<Response>((res) => {
+      resolveJoin = res;
+    });
+    let resolveReclaim!: (value: Response) => void;
+    const pendingReclaim = new Promise<Response>((res) => {
+      resolveReclaim = res;
+    });
+
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(() => pendingJoin)
+      .mockImplementationOnce(() => pendingReclaim);
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(
+      <JoinOrReclaimView
+        roomCode="WXYZ"
+        preview={makePreview({ phase: 'lobby', requiresHint: false })}
+        sessionExpiredMessage={null}
+        onJoined={onJoined}
+      />,
+    );
+
+    await user.type(screen.getByLabelText(/your name/i), 'Jordan');
+    const joinForm = screen.getByRole('button', { name: /join room/i }).closest('form')!;
+    fireEvent.submit(joinForm);
+    fireEvent.submit(joinForm);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    resolveJoin(jsonResponse({ code: 'NAME_TAKEN', error: 'Name taken.' }, 409));
+    await screen.findByText('Name taken.');
+
+    await user.click(screen.getByRole('button', { name: /reclaim host/i }));
+    await user.type(screen.getByLabelText(/4-digit host pin/i), '4821');
+    const reclaimForm = screen.getByRole('button', { name: /reclaim host seat/i }).closest('form')!;
+    fireEvent.submit(reclaimForm);
+    fireEvent.submit(reclaimForm);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    resolveReclaim(jsonResponse({ code: 'INVALID_PIN', error: 'Wrong PIN.' }, 403));
+    await screen.findByText('Wrong PIN.');
+
+    // Verify RoomClient action error ToastBanner is dismissible
+    cleanup();
+    localStorage.setItem(
+      'gift-exchange:session:WXYZ',
+      JSON.stringify({ playerId: 'p1', playerSecret: 'sec-1' }),
+    );
+    fetchMock.mockReset();
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ joined: true, state: makeRoomState() }))
+      .mockResolvedValueOnce(jsonResponse({ code: 'FORBIDDEN', error: 'Action blocked.' }, 403));
+
+    render(<RoomClient roomCode="WXYZ" />);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /kick maya/i })).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole('button', { name: /kick maya/i }));
+    await waitFor(() => {
+      expect(screen.getByText('Action blocked.')).toBeInTheDocument();
+    });
+    await user.click(screen.getByRole('button', { name: /dismiss/i }));
+    expect(screen.queryByText('Action blocked.')).not.toBeInTheDocument();
   });
 });
