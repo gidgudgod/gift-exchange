@@ -7,3 +7,5 @@ coverage/
 .superpowers/
 next-env.d.ts
 tsconfig.tsbuildinfo
+
+.vercel
