@@ -41,9 +41,27 @@ describe('Home screen and shared components', () => {
       '/circle-shuffle',
     );
 
-    await user.type(screen.getByLabelText(/room code/i), 'abcd');
+    const codeInput = screen.getByLabelText(/room code/i);
+    await user.type(codeInput, 'abcd');
     await user.click(screen.getByRole('button', { name: /join room/i }));
     expect(pushMock).toHaveBeenCalledWith('/room/ABCD');
+  });
+
+  it('normalizes space-padded lowercase join codes when typed or pasted into Join Room', async () => {
+    const user = userEvent.setup();
+    render(<HomePage />);
+
+    const codeInput = screen.getByLabelText(/room code/i);
+    await user.type(codeInput, ' abcd ');
+    await user.click(screen.getByRole('button', { name: /join room/i }));
+    expect(pushMock).toHaveBeenCalledWith('/room/ABCD');
+
+    pushMock.mockReset();
+    await user.clear(codeInput);
+    await user.click(codeInput);
+    await user.paste(' wxyz ');
+    await user.click(screen.getByRole('button', { name: /join room/i }));
+    expect(pushMock).toHaveBeenCalledWith('/room/WXYZ');
   });
 
   it('validates ambiguous join codes and supports creating a Mystery Box room with hint and session persistence', async () => {

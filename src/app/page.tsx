@@ -372,7 +372,7 @@ export default function HomePage() {
               <input
                 id="join-room-code"
                 type="text"
-                maxLength={ROOM_CODE_LENGTH}
+                maxLength={16}
                 autoCapitalize="characters"
                 autoCorrect="off"
                 spellCheck={false}
