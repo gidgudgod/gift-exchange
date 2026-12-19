@@ -142,7 +142,7 @@ export async function createRoom(input: {
 
 export async function fetchRoom(
   code: string,
-  opts?: { secret?: string; version?: number },
+  opts?: { secret?: string; version?: number; signal?: AbortSignal },
 ): Promise<FetchRoomResult> {
   const normalized = normalizeCodeSegment(code);
   const query =
@@ -158,6 +158,7 @@ export async function fetchRoom(
     method: 'GET',
     headers,
     cache: 'no-store',
+    ...(opts?.signal ? { signal: opts.signal } : {}),
   });
 
   if (response.status === 304) {

@@ -1165,4 +1165,119 @@ describe('useRoomPoll and session persistence', () => {
 
     unmount();
   });
+
+  it('keeps background polling alive when refreshNow overlaps an in-flight runAction that resolves first', async () => {
+    const stateV1 = makeState({ phase: 'playing', version: 1 });
+    const stateV2 = makeState({ phase: 'playing', version: 2 });
+    const pendingAction = deferred<Response>();
+    const pendingRefresh = deferred<Response>();
+
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation((input) => {
+      const url = String(input);
+      if (url.includes('/action')) {
+        return pendingAction.promise;
+      }
+      if (url.includes('?v=1')) {
+        return pendingRefresh.promise;
+      }
+      if (url.includes('?v=2')) {
+        return Promise.resolve(notModifiedRes());
+      }
+      return Promise.resolve(jsonRes({ joined: true, state: stateV1 }));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    saveRoomSession('ABCD', { playerId: 'p1', playerSecret: 'sec1' });
+
+    const { result, unmount } = renderHook(() => useRoomPoll('ABCD'));
+    await flushAsync();
+
+    // Start slow runAction, then call refreshNow while runAction is still in flight
+    let actionPromise!: Promise<boolean>;
+    let refreshPromise!: Promise<void>;
+    act(() => {
+      actionPromise = result.current.runAction({ type: 'spin' });
+      refreshPromise = result.current.refreshNow();
+    });
+
+    // runAction resolves first with v2
+    await act(async () => {
+      pendingAction.resolve(jsonRes({ state: stateV2 }));
+      const ok = await actionPromise;
+      expect(ok).toBe(true);
+    });
+    expect(result.current.state?.version).toBe(2);
+
+    // Resolve any overlapping refresh promise if it started
+    await act(async () => {
+      pendingRefresh.resolve(jsonRes({ joined: true, state: stateV1 }));
+      await refreshPromise;
+    });
+
+    // Background polling MUST still be alive and fire 1750ms after runAction completed
+    const callsAfterAction = fetchMock.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1750);
+    });
+    expect(fetchMock.mock.calls.length).toBe(callsAfterAction + 1);
+    expect(String(fetchMock.mock.calls[fetchMock.mock.calls.length - 1]?.[0])).toContain('?v=2');
+    expect(result.current.state?.version).toBe(2);
+
+    unmount();
+  });
+
+  it('aborts a hung poll after 8000ms, surfaces reconnecting error, and enters error backoff', async () => {
+    const stateV1 = makeState({ phase: 'playing', version: 1 });
+    let capturedSignal: AbortSignal | undefined;
+
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonRes({ joined: true, state: stateV1 }))
+      .mockImplementationOnce((_input, init) => {
+        capturedSignal = init?.signal ?? undefined;
+        return new Promise<Response>(() => {});
+      })
+      .mockResolvedValueOnce(notModifiedRes());
+    vi.stubGlobal('fetch', fetchMock);
+    saveRoomSession('ABCD', { playerId: 'p1', playerSecret: 'sec1' });
+
+    const { result, unmount } = renderHook(() => useRoomPoll('ABCD'));
+    await flushAsync();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Start poll #2 at 1750ms (hangs indefinitely)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1750);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(capturedSignal).toBeDefined();
+    expect(capturedSignal?.aborted).toBe(false);
+
+    // Just before 8000ms watchdog -> still waiting, no error yet
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(7999);
+    });
+    expect(capturedSignal?.aborted).toBe(false);
+    expect(result.current.errorMessage).toBeNull();
+
+    // At 8000ms -> hung poll aborts, shows reconnecting toast, schedules 2000ms error backoff
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(result.current.errorMessage).toMatch(/reconnecting/i);
+
+    // Next retry fires after 2000ms backoff and clears errorMessage on 304
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1999);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(result.current.errorMessage).toBeNull();
+
+    unmount();
+  });
 });

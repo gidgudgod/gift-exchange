@@ -37,6 +37,7 @@ export interface UseRoomPollResult {
   refreshNow: () => Promise<void>;
 }
 
+const POLL_TIMEOUT_MS = 8_000;
 const SESSION_EXPIRED_MESSAGE =
   'Your previous session expired, was removed, or host was reclaimed. Join again or reclaim host below.';
 const RECONNECTING_MESSAGE = 'Connection interrupted — reconnecting…';
@@ -92,6 +93,8 @@ export function useRoomPoll(
   const errorSourceRef = useRef<'poll' | 'action' | null>(null);
 
   const timerIdRef = useRef<number | null>(null);
+  const pollAbortRef = useRef<AbortController | null>(null);
+  const pollTimeoutIdRef = useRef<number | null>(null);
   const playingIntervalMsRef = useRef<number>(sanitizePlayingIntervalMs(pollIntervalMs));
   const consecutiveErrorsRef = useRef(0);
   const lastVersionChangeAtRef = useRef<number>(Date.now());
@@ -111,6 +114,62 @@ export function useRoomPoll(
       timerIdRef.current = null;
     }
   }, []);
+
+  const clearInFlightPollResources = useCallback(() => {
+    if (pollTimeoutIdRef.current !== null) {
+      window.clearTimeout(pollTimeoutIdRef.current);
+      pollTimeoutIdRef.current = null;
+    }
+    if (pollAbortRef.current !== null) {
+      pollAbortRef.current.abort();
+      pollAbortRef.current = null;
+    }
+  }, []);
+
+  const invalidateInFlightPoll = useCallback(() => {
+    requestSeqRef.current += 1;
+    inFlightPollRef.current = false;
+    clearInFlightPollResources();
+  }, [clearInFlightPollResources]);
+
+  const fetchRoomWithTimeout = useCallback(
+    async (code: string, opts?: { secret?: string; version?: number }) => {
+      clearInFlightPollResources();
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      pollAbortRef.current = controller;
+
+      let timeoutId: number | null = null;
+      const timeoutPromise = new Promise<never>((_, reject) => {
+        timeoutId = window.setTimeout(() => {
+          if (pollTimeoutIdRef.current === timeoutId) {
+            pollTimeoutIdRef.current = null;
+          }
+          controller?.abort();
+          reject(new ApiError(0, 'NETWORK_ERROR', 'Connection timed out.'));
+        }, POLL_TIMEOUT_MS);
+        pollTimeoutIdRef.current = timeoutId;
+      });
+
+      const fetchPromise = fetchRoom(code, {
+        ...opts,
+        signal: controller?.signal,
+      });
+      fetchPromise.catch(() => {});
+
+      try {
+        return await Promise.race([fetchPromise, timeoutPromise]);
+      } finally {
+        if (timeoutId !== null && pollTimeoutIdRef.current === timeoutId) {
+          window.clearTimeout(timeoutId);
+          pollTimeoutIdRef.current = null;
+        }
+        if (pollAbortRef.current === controller) {
+          pollAbortRef.current = null;
+        }
+      }
+    },
+    [clearInFlightPollResources],
+  );
 
   const refreshRef = useRef<(isManual?: boolean) => Promise<void>>(async () => {});
 
@@ -262,7 +321,7 @@ export function useRoomPoll(
       setSessionExpiredMessage(SESSION_EXPIRED_MESSAGE);
 
       try {
-        const res = await fetchRoom(activeCode);
+        const res = await fetchRoomWithTimeout(activeCode);
         if (
           !mountedRef.current ||
           codeRef.current !== activeCode ||
@@ -310,7 +369,7 @@ export function useRoomPoll(
       setStatus('error');
       setErrorMessage('Unable to load room details.');
     },
-    [applyNotFound, clearPollTimer, setPausedReason],
+    [applyNotFound, clearPollTimer, fetchRoomWithTimeout, setPausedReason],
   );
 
   const performRefresh = useCallback(
@@ -320,6 +379,10 @@ export function useRoomPoll(
 
       if (activeCode.length === 0) {
         applyNotFound('');
+        return;
+      }
+
+      if (inFlightActionsRef.current > 0) {
         return;
       }
 
@@ -337,6 +400,7 @@ export function useRoomPoll(
         }
       }
 
+      clearInFlightPollResources();
       const seq = ++requestSeqRef.current;
       const startEpoch = mutationEpochRef.current;
       const startRoomEpoch = roomEpochRef.current;
@@ -346,7 +410,7 @@ export function useRoomPoll(
       inFlightPollRef.current = true;
 
       try {
-        const res = await fetchRoom(activeCode, {
+        const res = await fetchRoomWithTimeout(activeCode, {
           secret: activeSession?.playerSecret,
           version: currentVersion ?? undefined,
         });
@@ -449,7 +513,9 @@ export function useRoomPoll(
     [
       applyJoinedState,
       applyNotFound,
+      clearInFlightPollResources,
       clearPollTimer,
+      fetchRoomWithTimeout,
       handleInvalidSession,
       scheduleNextPoll,
       setPausedReason,
@@ -470,12 +536,11 @@ export function useRoomPoll(
     if (prevCodeRef.current !== normalizedCode) {
       prevCodeRef.current = normalizedCode;
       clearPollTimer();
+      invalidateInFlightPoll();
       roomEpochRef.current += 1;
-      requestSeqRef.current += 1;
       actionSeqRef.current += 1;
       mutationEpochRef.current += 1;
       inFlightActionsRef.current = 0;
-      inFlightPollRef.current = false;
       actionBusyRef.current = false;
       errorSourceRef.current = null;
       consecutiveErrorsRef.current = 0;
@@ -529,12 +594,11 @@ export function useRoomPoll(
 
     return () => {
       mountedRef.current = false;
-      requestSeqRef.current += 1;
-      inFlightPollRef.current = false;
+      invalidateInFlightPoll();
       clearPollTimer();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [clearPollTimer, normalizedCode, pollIntervalMs, setPausedReason]);
+  }, [clearPollTimer, invalidateInFlightPoll, normalizedCode, pollIntervalMs, setPausedReason]);
 
   const clearNotice = useCallback(() => {
     setNotice(null);
@@ -553,8 +617,7 @@ export function useRoomPoll(
       }
 
       clearPollTimer();
-      requestSeqRef.current += 1;
-      inFlightPollRef.current = false;
+      invalidateInFlightPoll();
       actionSeqRef.current += 1;
       mutationEpochRef.current += 1;
       sessionRef.current = nextSession;
@@ -563,7 +626,7 @@ export function useRoomPoll(
       setNotice(null);
       scheduleNextPoll();
     },
-    [applyJoinedState, clearPollTimer, scheduleNextPoll],
+    [applyJoinedState, clearPollTimer, invalidateInFlightPoll, scheduleNextPoll],
   );
 
   const runAction = useCallback(
@@ -576,11 +639,10 @@ export function useRoomPoll(
       }
 
       clearPollTimer();
+      invalidateInFlightPoll();
       actionBusyRef.current = true;
       inFlightActionsRef.current += 1;
       mutationEpochRef.current += 1;
-      requestSeqRef.current += 1;
-      inFlightPollRef.current = false;
       consecutiveErrorsRef.current = 0;
       lastVersionChangeAtRef.current = Date.now();
       errorSourceRef.current = null;
@@ -602,7 +664,7 @@ export function useRoomPoll(
         }
 
         mutationEpochRef.current += 1;
-        requestSeqRef.current += 1;
+        invalidateInFlightPoll();
         applyJoinedState(res.state);
         setNotice(res.notice ?? null);
         return true;
@@ -617,7 +679,8 @@ export function useRoomPoll(
         }
 
         if (isInvalidSessionError(error)) {
-          const seq = ++requestSeqRef.current;
+          invalidateInFlightPoll();
+          const seq = requestSeqRef.current;
           mutationEpochRef.current += 1;
           await handleInvalidSession(activeCode, seq);
           return false;
@@ -653,6 +716,7 @@ export function useRoomPoll(
       applyNotFound,
       clearPollTimer,
       handleInvalidSession,
+      invalidateInFlightPoll,
       scheduleNextPoll,
       setPausedReason,
     ],
