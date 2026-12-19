@@ -8,8 +8,32 @@ import { JoinOrReclaimView } from '@/components/room/JoinOrReclaimView';
 import { LobbyView } from '@/components/room/LobbyView';
 import { ROOM_MODE_MAP } from '@/components/room/mode-meta';
 import { ToastBanner } from '@/components/ui/ToastBanner';
-import { useRoomPoll } from '@/hooks/useRoomPoll';
+import { useRoomPoll, type PollPauseReason } from '@/hooks/useRoomPoll';
 import { TRADE_BLOCKED_NOTICE } from '@/lib/content';
+
+const PAUSED_BANNER_META: Record<
+  PollPauseReason,
+  { message: string; buttonLabel: string; surfaceClass: string; role: 'status' | 'alert' }
+> = {
+  finished: {
+    message: 'Round complete — live updates paused.',
+    buttonLabel: 'Check Updates',
+    surfaceClass: 'bg-sand text-ink',
+    role: 'status',
+  },
+  idle: {
+    message: 'Live updates paused due to inactivity.',
+    buttonLabel: 'Resume Updates',
+    surfaceClass: 'bg-sand text-ink',
+    role: 'status',
+  },
+  error: {
+    message: 'Connection paused after repeated errors.',
+    buttonLabel: 'Try Again',
+    surfaceClass: 'bg-caution-yellow text-ink',
+    role: 'alert',
+  },
+};
 
 export interface RoomClientProps {
   roomCode: string;
@@ -28,6 +52,7 @@ export function RoomClient({ roomCode }: RoomClientProps) {
     errorMessage,
     sessionExpiredMessage,
     actionBusy,
+    pollPausedReason,
     clearNotice,
     clearError,
     applyJoinedSession,
@@ -37,6 +62,7 @@ export function RoomClient({ roomCode }: RoomClientProps) {
 
   const activeMode = state?.mode ?? preview?.mode ?? null;
   const modeMeta = activeMode ? ROOM_MODE_MAP[activeMode] : null;
+  const pausedBanner = pollPausedReason ? PAUSED_BANNER_META[pollPausedReason] : null;
 
   const containerWidthClass =
     status === 'joined' && state?.phase === 'lobby'
@@ -87,6 +113,24 @@ export function RoomClient({ roomCode }: RoomClientProps) {
         ) : null}
         {errorMessage && status !== 'error' ? (
           <ToastBanner message={errorMessage} tone="error" onDismiss={clearError} />
+        ) : null}
+        {pausedBanner && status !== 'error' && status !== 'not_found' ? (
+          <div
+            role={pausedBanner.role}
+            aria-live={pausedBanner.role === 'alert' ? 'assertive' : 'polite'}
+            className={`rounded-2xl border-[1.5px] border-ink px-4 py-3 flex flex-wrap items-center justify-between gap-3 ${pausedBanner.surfaceClass}`}
+          >
+            <p className="text-base font-medium leading-[1.38] tracking-[-0.015em]">
+              {pausedBanner.message}
+            </p>
+            <button
+              type="button"
+              onClick={() => void refreshNow()}
+              className="min-h-11 shrink-0 rounded-2xl bg-ink text-bone-cream hover:bg-charcoal hover:text-paper-white px-4 py-2 text-sm font-semibold tracking-[-0.015em] transition-colors duration-100"
+            >
+              {pausedBanner.buttonLabel}
+            </button>
+          </div>
         ) : null}
 
         {status === 'loading' ? (
