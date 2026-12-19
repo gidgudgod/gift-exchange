@@ -1,6 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  computeNextPoll,
+  PLAYING_POLL_INTERVAL_MS,
+  sanitizePlayingIntervalMs,
+  type PollPauseReason,
+} from '@/hooks/poll-schedule';
 import { ApiError, fetchRoom, sendRoomAction } from '@/lib/client/api';
 import {
   clearRoomSession,
@@ -9,6 +15,8 @@ import {
   type StoredSession,
 } from '@/lib/client/session';
 import type { PublicRoomPreview, RoomAction, SanitizedRoomState } from '@/lib/types';
+
+export type { PollPauseReason } from './poll-schedule';
 
 export type RoomPollStatus = 'loading' | 'joined' | 'join_required' | 'not_found' | 'error';
 
@@ -21,6 +29,7 @@ export interface UseRoomPollResult {
   errorMessage: string | null;
   sessionExpiredMessage: string | null;
   actionBusy: boolean;
+  pollPausedReason: PollPauseReason | null;
   clearNotice: () => void;
   clearError: () => void;
   applyJoinedSession: (session: StoredSession, state: SanitizedRoomState) => void;
@@ -28,7 +37,6 @@ export interface UseRoomPollResult {
   refreshNow: () => Promise<void>;
 }
 
-const DEFAULT_POLL_INTERVAL_MS = 1750;
 const SESSION_EXPIRED_MESSAGE =
   'Your previous session expired, was removed, or host was reclaimed. Join again or reclaim host below.';
 const RECONNECTING_MESSAGE = 'Connection interrupted — reconnecting…';
@@ -50,7 +58,7 @@ function isTransientError(error: unknown): boolean {
 
 export function useRoomPoll(
   roomCode: string,
-  pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
+  pollIntervalMs = PLAYING_POLL_INTERVAL_MS,
 ): UseRoomPollResult {
   const normalizedCode = roomCode.trim().toUpperCase();
 
@@ -64,6 +72,7 @@ export function useRoomPoll(
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [sessionExpiredMessage, setSessionExpiredMessage] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState<boolean>(false);
+  const [pollPausedReason, setPollPausedReason] = useState<PollPauseReason | null>(null);
 
   const mountedRef = useRef(true);
   const codeRef = useRef(normalizedCode);
@@ -79,47 +88,163 @@ export function useRoomPoll(
   const roomEpochRef = useRef(0);
   const inFlightActionsRef = useRef(0);
   const inFlightPollRef = useRef(false);
-  const pollStartedAtRef = useRef(0);
   const actionBusyRef = useRef(false);
   const errorSourceRef = useRef<'poll' | 'action' | null>(null);
 
-  const applyJoinedState = useCallback((nextState: SanitizedRoomState) => {
-    stateRef.current = nextState;
-    previewRef.current = null;
-    versionRef.current = nextState.version;
-    statusRef.current = 'joined';
-    errorSourceRef.current = null;
+  const timerIdRef = useRef<number | null>(null);
+  const playingIntervalMsRef = useRef<number>(sanitizePlayingIntervalMs(pollIntervalMs));
+  const consecutiveErrorsRef = useRef(0);
+  const lastVersionChangeAtRef = useRef<number>(Date.now());
+  const finishedEnteredAtRef = useRef<number | null>(null);
+  const pollPausedReasonRef = useRef<PollPauseReason | null>(null);
 
-    setState(nextState);
-    setPreview(null);
-    setStatus('joined');
-    setErrorMessage(null);
-    setSessionExpiredMessage(null);
-  }, []);
-
-  const applyNotFound = useCallback((activeCode: string) => {
-    if (activeCode.length > 0) {
-      clearRoomSession(activeCode);
+  const setPausedReason = useCallback((reason: PollPauseReason | null) => {
+    if (pollPausedReasonRef.current !== reason) {
+      pollPausedReasonRef.current = reason;
+      setPollPausedReason(reason);
     }
-    sessionRef.current = null;
-    stateRef.current = null;
-    previewRef.current = null;
-    versionRef.current = null;
-    statusRef.current = 'not_found';
-    errorSourceRef.current = null;
-
-    setSession(null);
-    setState(null);
-    setPreview(null);
-    setNotice(null);
-    setErrorMessage(null);
-    setSessionExpiredMessage(null);
-    setStatus('not_found');
   }, []);
+
+  const clearPollTimer = useCallback(() => {
+    if (timerIdRef.current !== null) {
+      window.clearTimeout(timerIdRef.current);
+      timerIdRef.current = null;
+    }
+  }, []);
+
+  const refreshRef = useRef<(isManual?: boolean) => Promise<void>>(async () => {});
+
+  const scheduleNextPoll = useCallback(() => {
+    clearPollTimer();
+
+    if (
+      !mountedRef.current ||
+      (typeof document !== 'undefined' && document.hidden) ||
+      statusRef.current === 'not_found' ||
+      statusRef.current === 'loading' ||
+      inFlightActionsRef.current > 0 ||
+      inFlightPollRef.current
+    ) {
+      if (statusRef.current === 'not_found') {
+        setPausedReason(null);
+      }
+      return;
+    }
+
+    const now = Date.now();
+    const phase = statusRef.current === 'joined' ? (stateRef.current?.phase ?? null) : null;
+    const idleMs = Math.max(0, now - lastVersionChangeAtRef.current);
+    const finishedMs =
+      phase === 'finished' && finishedEnteredAtRef.current !== null
+        ? Math.max(0, now - finishedEnteredAtRef.current)
+        : 0;
+
+    const decision = computeNextPoll({
+      status: statusRef.current,
+      phase,
+      playingIntervalMs: playingIntervalMsRef.current,
+      consecutiveErrors: consecutiveErrorsRef.current,
+      idleMs,
+      finishedMs,
+    });
+
+    if (decision.action === 'stop') {
+      setPausedReason(null);
+      return;
+    }
+
+    if (decision.action === 'pause') {
+      setPausedReason(decision.reason);
+      if (
+        decision.reason === 'error' &&
+        statusRef.current !== 'error' &&
+        errorSourceRef.current === 'poll'
+      ) {
+        errorSourceRef.current = null;
+        setErrorMessage(null);
+      }
+      return;
+    }
+
+    setPausedReason(null);
+    timerIdRef.current = window.setTimeout(() => {
+      timerIdRef.current = null;
+      if (
+        !mountedRef.current ||
+        (typeof document !== 'undefined' && document.hidden) ||
+        statusRef.current === 'not_found' ||
+        inFlightActionsRef.current > 0 ||
+        inFlightPollRef.current
+      ) {
+        return;
+      }
+      void refreshRef.current(false);
+    }, decision.delayMs);
+  }, [clearPollTimer, setPausedReason]);
+
+  const applyJoinedState = useCallback(
+    (nextState: SanitizedRoomState) => {
+      const now = Date.now();
+      if (versionRef.current === null || versionRef.current !== nextState.version) {
+        lastVersionChangeAtRef.current = now;
+      }
+      if (nextState.phase === 'finished') {
+        if (finishedEnteredAtRef.current === null) {
+          finishedEnteredAtRef.current = now;
+        }
+      } else {
+        finishedEnteredAtRef.current = null;
+      }
+
+      consecutiveErrorsRef.current = 0;
+      stateRef.current = nextState;
+      previewRef.current = null;
+      versionRef.current = nextState.version;
+      statusRef.current = 'joined';
+      errorSourceRef.current = null;
+
+      setPausedReason(null);
+      setState(nextState);
+      setPreview(null);
+      setStatus('joined');
+      setErrorMessage(null);
+      setSessionExpiredMessage(null);
+    },
+    [setPausedReason],
+  );
+
+  const applyNotFound = useCallback(
+    (activeCode: string) => {
+      clearPollTimer();
+      if (activeCode.length > 0) {
+        clearRoomSession(activeCode);
+      }
+      consecutiveErrorsRef.current = 0;
+      finishedEnteredAtRef.current = null;
+      sessionRef.current = null;
+      stateRef.current = null;
+      previewRef.current = null;
+      versionRef.current = null;
+      statusRef.current = 'not_found';
+      errorSourceRef.current = null;
+
+      setPausedReason(null);
+      setSession(null);
+      setState(null);
+      setPreview(null);
+      setNotice(null);
+      setErrorMessage(null);
+      setSessionExpiredMessage(null);
+      setStatus('not_found');
+    },
+    [clearPollTimer, setPausedReason],
+  );
 
   const handleInvalidSession = useCallback(
     async (activeCode: string, expectedSeq: number) => {
+      clearPollTimer();
       clearRoomSession(activeCode);
+      finishedEnteredAtRef.current = null;
       sessionRef.current = null;
       stateRef.current = null;
       previewRef.current = null;
@@ -127,6 +252,7 @@ export function useRoomPoll(
       statusRef.current = 'loading';
       errorSourceRef.current = null;
 
+      setPausedReason(null);
       setSession(null);
       setState(null);
       setPreview(null);
@@ -145,6 +271,8 @@ export function useRoomPoll(
           return;
         }
         if ('joined' in res && !res.joined) {
+          consecutiveErrorsRef.current = 0;
+          lastVersionChangeAtRef.current = Date.now();
           previewRef.current = res.preview;
           versionRef.current = res.preview.version;
           statusRef.current = 'join_required';
@@ -164,6 +292,7 @@ export function useRoomPoll(
           applyNotFound(activeCode);
           return;
         }
+        consecutiveErrorsRef.current += 1;
         statusRef.current = 'error';
         errorSourceRef.current = 'poll';
         setStatus('error');
@@ -175,25 +304,37 @@ export function useRoomPoll(
         return;
       }
 
+      consecutiveErrorsRef.current += 1;
       statusRef.current = 'error';
       errorSourceRef.current = 'poll';
       setStatus('error');
       setErrorMessage('Unable to load room details.');
     },
-    [applyNotFound],
+    [applyNotFound, clearPollTimer, setPausedReason],
   );
 
   const performRefresh = useCallback(
     async (isManual = false) => {
       const activeCode = codeRef.current;
+      clearPollTimer();
+
       if (activeCode.length === 0) {
         applyNotFound('');
         return;
       }
 
-      if (isManual && errorSourceRef.current === 'action') {
-        errorSourceRef.current = null;
-        setErrorMessage(null);
+      if (isManual) {
+        const now = Date.now();
+        consecutiveErrorsRef.current = 0;
+        lastVersionChangeAtRef.current = now;
+        if (stateRef.current?.phase === 'finished') {
+          finishedEnteredAtRef.current = now;
+        }
+        setPausedReason(null);
+        if (errorSourceRef.current === 'action') {
+          errorSourceRef.current = null;
+          setErrorMessage(null);
+        }
       }
 
       const seq = ++requestSeqRef.current;
@@ -203,7 +344,6 @@ export function useRoomPoll(
       const currentVersion = versionRef.current;
 
       inFlightPollRef.current = true;
-      pollStartedAtRef.current = Date.now();
 
       try {
         const res = await fetchRoom(activeCode, {
@@ -222,6 +362,7 @@ export function useRoomPoll(
         }
 
         if ('unchanged' in res && res.unchanged) {
+          consecutiveErrorsRef.current = 0;
           if (isManual || errorSourceRef.current === 'poll') {
             errorSourceRef.current = null;
             setErrorMessage(null);
@@ -235,12 +376,18 @@ export function useRoomPoll(
         }
 
         if ('joined' in res && !res.joined) {
+          consecutiveErrorsRef.current = 0;
+          finishedEnteredAtRef.current = null;
+          if (versionRef.current === null || versionRef.current !== res.preview.version) {
+            lastVersionChangeAtRef.current = Date.now();
+          }
           stateRef.current = null;
           previewRef.current = res.preview;
           versionRef.current = res.preview.version;
           statusRef.current = 'join_required';
           errorSourceRef.current = null;
 
+          setPausedReason(null);
           setState(null);
           setPreview(res.preview);
           setStatus('join_required');
@@ -267,6 +414,8 @@ export function useRoomPoll(
           return;
         }
 
+        consecutiveErrorsRef.current += 1;
+
         const hasLoadedView = stateRef.current !== null || previewRef.current !== null;
         if (hasLoadedView) {
           errorSourceRef.current = 'poll';
@@ -291,15 +440,24 @@ export function useRoomPoll(
       } finally {
         if (seq === requestSeqRef.current && startRoomEpoch === roomEpochRef.current) {
           inFlightPollRef.current = false;
+          if (mountedRef.current) {
+            scheduleNextPoll();
+          }
         }
       }
     },
-    [applyJoinedState, applyNotFound, handleInvalidSession],
+    [
+      applyJoinedState,
+      applyNotFound,
+      clearPollTimer,
+      handleInvalidSession,
+      scheduleNextPoll,
+      setPausedReason,
+    ],
   );
 
   const refreshNow = useCallback(() => performRefresh(true), [performRefresh]);
 
-  const refreshRef = useRef(performRefresh);
   useEffect(() => {
     refreshRef.current = performRefresh;
   }, [performRefresh]);
@@ -307,18 +465,22 @@ export function useRoomPoll(
   useEffect(() => {
     mountedRef.current = true;
     codeRef.current = normalizedCode;
+    playingIntervalMsRef.current = sanitizePlayingIntervalMs(pollIntervalMs);
 
     if (prevCodeRef.current !== normalizedCode) {
       prevCodeRef.current = normalizedCode;
+      clearPollTimer();
       roomEpochRef.current += 1;
       requestSeqRef.current += 1;
       actionSeqRef.current += 1;
       mutationEpochRef.current += 1;
       inFlightActionsRef.current = 0;
       inFlightPollRef.current = false;
-      pollStartedAtRef.current = 0;
       actionBusyRef.current = false;
       errorSourceRef.current = null;
+      consecutiveErrorsRef.current = 0;
+      lastVersionChangeAtRef.current = Date.now();
+      finishedEnteredAtRef.current = null;
 
       const loaded = loadRoomSession(normalizedCode);
       sessionRef.current = loaded;
@@ -327,6 +489,7 @@ export function useRoomPoll(
       versionRef.current = null;
       statusRef.current = 'loading';
 
+      setPausedReason(null);
       setSession(loaded);
       setState(null);
       setPreview(null);
@@ -335,35 +498,29 @@ export function useRoomPoll(
       setSessionExpiredMessage(null);
       setActionBusy(false);
       setStatus('loading');
+    } else {
+      lastVersionChangeAtRef.current = Date.now();
     }
 
     void refreshRef.current(false);
 
-    const intervalMs =
-      Number.isFinite(pollIntervalMs) && pollIntervalMs > 0
-        ? pollIntervalMs
-        : DEFAULT_POLL_INTERVAL_MS;
-
-    const intervalId = window.setInterval(() => {
-      if (typeof document !== 'undefined' && document.hidden) {
-        return;
-      }
-      if (statusRef.current === 'not_found' || inFlightActionsRef.current > 0) {
-        return;
-      }
-      if (inFlightPollRef.current && Date.now() - pollStartedAtRef.current < 8000) {
-        return;
-      }
-      void refreshRef.current(false);
-    }, intervalMs);
-
     const handleVisibilityChange = () => {
-      if (
-        typeof document !== 'undefined' &&
-        !document.hidden &&
-        statusRef.current !== 'not_found' &&
-        inFlightActionsRef.current === 0
-      ) {
+      if (typeof document === 'undefined') {
+        return;
+      }
+      if (document.hidden) {
+        clearPollTimer();
+        return;
+      }
+      if (statusRef.current !== 'not_found' && inFlightActionsRef.current === 0) {
+        const now = Date.now();
+        consecutiveErrorsRef.current = 0;
+        lastVersionChangeAtRef.current = now;
+        if (stateRef.current?.phase === 'finished') {
+          finishedEnteredAtRef.current = now;
+        }
+        setPausedReason(null);
+        clearPollTimer();
         void refreshRef.current(false);
       }
     };
@@ -374,11 +531,10 @@ export function useRoomPoll(
       mountedRef.current = false;
       requestSeqRef.current += 1;
       inFlightPollRef.current = false;
-      pollStartedAtRef.current = 0;
-      window.clearInterval(intervalId);
+      clearPollTimer();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
-  }, [normalizedCode, pollIntervalMs]);
+  }, [clearPollTimer, normalizedCode, pollIntervalMs, setPausedReason]);
 
   const clearNotice = useCallback(() => {
     setNotice(null);
@@ -396,17 +552,18 @@ export function useRoomPoll(
         saveRoomSession(activeCode, nextSession);
       }
 
+      clearPollTimer();
       requestSeqRef.current += 1;
       inFlightPollRef.current = false;
-      pollStartedAtRef.current = 0;
       actionSeqRef.current += 1;
       mutationEpochRef.current += 1;
       sessionRef.current = nextSession;
       setSession(nextSession);
       applyJoinedState(nextState);
       setNotice(null);
+      scheduleNextPoll();
     },
-    [applyJoinedState],
+    [applyJoinedState, clearPollTimer, scheduleNextPoll],
   );
 
   const runAction = useCallback(
@@ -418,15 +575,18 @@ export function useRoomPoll(
         return false;
       }
 
+      clearPollTimer();
       actionBusyRef.current = true;
       inFlightActionsRef.current += 1;
       mutationEpochRef.current += 1;
       requestSeqRef.current += 1;
       inFlightPollRef.current = false;
-      pollStartedAtRef.current = 0;
+      consecutiveErrorsRef.current = 0;
+      lastVersionChangeAtRef.current = Date.now();
       errorSourceRef.current = null;
       const myActionSeq = ++actionSeqRef.current;
 
+      setPausedReason(null);
       setActionBusy(true);
       setErrorMessage(null);
 
@@ -481,11 +641,21 @@ export function useRoomPoll(
           actionBusyRef.current = false;
           if (mountedRef.current) {
             setActionBusy(false);
+            if (inFlightActionsRef.current === 0) {
+              scheduleNextPoll();
+            }
           }
         }
       }
     },
-    [applyJoinedState, applyNotFound, handleInvalidSession],
+    [
+      applyJoinedState,
+      applyNotFound,
+      clearPollTimer,
+      handleInvalidSession,
+      scheduleNextPoll,
+      setPausedReason,
+    ],
   );
 
   return {
@@ -497,6 +667,7 @@ export function useRoomPoll(
     errorMessage,
     sessionExpiredMessage,
     actionBusy,
+    pollPausedReason,
     clearNotice,
     clearError,
     applyJoinedSession,

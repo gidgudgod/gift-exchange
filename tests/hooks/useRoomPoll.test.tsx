@@ -275,6 +275,11 @@ describe('useRoomPoll and session persistence', () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1750);
     });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3250);
+    });
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(result.current.state?.version).toBe(2);
 
@@ -422,31 +427,31 @@ describe('useRoomPoll and session persistence', () => {
     await flushAsync();
     expect(result.current.status).toBe('joined');
 
-    // Network error preserves state and sets non-blocking errorMessage
+    // Network error preserves state, sets non-blocking errorMessage, and backs off to 2000ms
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1750);
+      await vi.advanceTimersByTimeAsync(5000);
     });
     expect(result.current.status).toBe('joined');
     expect(result.current.state?.version).toBe(1);
     expect(result.current.errorMessage).toBeTruthy();
 
-    // 503 preserves state and keeps errorMessage
+    // 503 after 2000ms backoff preserves state, keeps errorMessage, and backs off to 4000ms
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1750);
+      await vi.advanceTimersByTimeAsync(2000);
     });
     expect(result.current.status).toBe('joined');
     expect(result.current.errorMessage).toBeTruthy();
 
-    // 304 clears errorMessage
+    // 304 after 4000ms backoff clears errorMessage and restores 5000ms lobby cadence
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1750);
+      await vi.advanceTimersByTimeAsync(4000);
     });
     expect(result.current.status).toBe('joined');
     expect(result.current.errorMessage).toBeNull();
 
-    // 404 clears state & session and sets status not_found
+    // 404 after 5000ms clears state & session and sets status not_found
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1750);
+      await vi.advanceTimersByTimeAsync(5000);
     });
     expect(result.current.status).toBe('not_found');
     expect(result.current.state).toBeNull();
@@ -473,17 +478,17 @@ describe('useRoomPoll and session persistence', () => {
     expect(result.current.status).toBe('error');
     expect(result.current.errorMessage).toBeTruthy();
 
-    // Retry poll recovers into join_required
+    // Retry poll after 2000ms error backoff recovers into join_required
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1750);
+      await vi.advanceTimersByTimeAsync(2000);
     });
     expect(result.current.status).toBe('join_required');
     expect(result.current.preview).toEqual(preview);
     expect(result.current.errorMessage).toBeNull();
 
-    // Start an unjoined poll, then applyJoinedSession before it resolves
+    // Start an unjoined poll at 10000ms, then applyJoinedSession before it resolves
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1750);
+      await vi.advanceTimersByTimeAsync(10000);
     });
     expect(fetchMock).toHaveBeenCalledTimes(3);
 
@@ -565,7 +570,7 @@ describe('useRoomPoll and session persistence', () => {
     expect(result.current.state?.version).toBe(1);
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(1750);
+      await vi.advanceTimersByTimeAsync(5000);
     });
 
     // While preview fetch is still pending, status must NOT remain 'joined' with state === null
@@ -588,8 +593,8 @@ describe('useRoomPoll and session persistence', () => {
   });
 
   it('preserves runAction errorMessage across background 304 polls and clears it on manual refreshNow or state-changing 200', async () => {
-    const stateV1 = makeState({ version: 1 });
-    const stateV2 = makeState({ version: 2 });
+    const stateV1 = makeState({ version: 1, phase: 'playing' });
+    const stateV2 = makeState({ version: 2, phase: 'playing' });
 
     const fetchMock = vi
       .fn<typeof fetch>()
@@ -747,9 +752,9 @@ describe('useRoomPoll and session persistence', () => {
     unmount();
   });
 
-  it('skips overlapping interval ticks while a slow 2500ms GET is in flight and applies its response cleanly', async () => {
-    const stateV1 = makeState({ version: 1 });
-    const stateV2 = makeState({ version: 2 });
+  it('skips overlapping polls while a slow 2500ms GET is in flight and schedules next poll after settlement', async () => {
+    const stateV1 = makeState({ version: 1, phase: 'playing' });
+    const stateV2 = makeState({ version: 2, phase: 'playing' });
     const slowIntervalPoll = deferred<Response>();
 
     const fetchMock = vi
@@ -766,13 +771,13 @@ describe('useRoomPoll and session persistence', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(result.current.state?.version).toBe(1);
 
-    // At 1750ms, interval starts the slow 2500ms GET
+    // At 1750ms, chained timeout starts the slow 2500ms GET
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1750);
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
-    // At 3500ms (1750ms into the slow GET, before 2500ms), interval tick must NOT fire an overlapping poll
+    // At 3500ms (1750ms into the slow GET, before 2500ms), no overlapping poll fires
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1750);
     });
@@ -788,11 +793,375 @@ describe('useRoomPoll and session persistence', () => {
     });
     expect(result.current.state?.version).toBe(2);
 
-    // Next interval tick at 5250ms resumes normal polling
+    // Next chained timeout fires 1750ms after settlement (not 1000ms)
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1000);
     });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(750);
+    });
     expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    unmount();
+  });
+
+  it('polls at 1750ms in playing, 5000ms in lobby, and 10000ms in join_required', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonRes({ joined: false, preview: makePreview({ version: 1 }) }))
+      .mockResolvedValueOnce(notModifiedRes());
+    vi.stubGlobal('fetch', fetchMock);
+
+    const unjoined = renderHook(() => useRoomPoll('ABCD'));
+    await flushAsync();
+    expect(unjoined.result.current.status).toBe('join_required');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9999);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    unjoined.unmount();
+
+    // Lobby polls at 5000ms
+    fetchMock.mockReset();
+    fetchMock
+      .mockResolvedValueOnce(jsonRes({ joined: true, state: makeState({ phase: 'lobby', version: 1 }) }))
+      .mockResolvedValueOnce(notModifiedRes())
+      .mockResolvedValueOnce(jsonRes({ joined: true, state: makeState({ phase: 'playing', version: 2 }) }))
+      .mockResolvedValueOnce(notModifiedRes());
+
+    saveRoomSession('ABCD', { playerId: 'p1', playerSecret: 'sec1' });
+    const joined = renderHook(() => useRoomPoll('ABCD'));
+    await flushAsync();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4999);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Transitions to playing -> polls at 1750ms (unchanged)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(joined.result.current.state?.phase).toBe('playing');
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1749);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    joined.unmount();
+  });
+
+  it('backs off idle playing rooms at 3m/5m/7m, pauses at 10m, and resets to 1750ms on refreshNow or version change', async () => {
+    let callCount = 0;
+    let nextVersion: number | null = null;
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => {
+      callCount += 1;
+      if (callCount === 1) {
+        return jsonRes({ joined: true, state: makeState({ phase: 'playing', version: 1 }) });
+      }
+      if (nextVersion !== null) {
+        const version = nextVersion;
+        nextVersion = null;
+        return jsonRes({ joined: true, state: makeState({ phase: 'playing', version }) });
+      }
+      return notModifiedRes();
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    saveRoomSession('ABCD', { playerId: 'p1', playerSecret: 'sec1' });
+
+    const { result, unmount } = renderHook(() => useRoomPoll('ABCD'));
+    await flushAsync();
+    expect(result.current.pollPausedReason).toBeNull();
+
+    // Advance just past 3 minutes -> next scheduled delay becomes 5000ms
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(180_250);
+    });
+    const callsAt3m = fetchMock.mock.calls.length;
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1750);
+    });
+    expect(fetchMock.mock.calls.length).toBe(callsAt3m);
+
+    // Receiving a new version at the 5000ms mark resets idle clock back to 1750ms
+    nextVersion = 2;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3250);
+    });
+    expect(fetchMock.mock.calls.length).toBe(callsAt3m + 1);
+    expect(result.current.state?.version).toBe(2);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1750);
+    });
+    expect(fetchMock.mock.calls.length).toBe(callsAt3m + 2);
+
+    // Advance past 10 minutes idle from v2 -> polling pauses with reason 'idle'
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(620_000);
+    });
+    expect(result.current.pollPausedReason).toBe('idle');
+    const callsAtPause = fetchMock.mock.calls.length;
+
+    // No more polls while paused
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(120_000);
+    });
+    expect(fetchMock.mock.calls.length).toBe(callsAtPause);
+
+    // Manual refreshNow resumes polling and resets back to 1750ms in playing
+    await act(async () => {
+      await result.current.refreshNow();
+    });
+    expect(result.current.pollPausedReason).toBeNull();
+    expect(fetchMock.mock.calls.length).toBe(callsAtPause + 1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1750);
+    });
+    expect(fetchMock.mock.calls.length).toBe(callsAtPause + 2);
+
+    unmount();
+  });
+
+  it('polls finished rooms every 15s, pauses after 2 minutes, and resumes on refreshNow, visibilitychange, or play_again', async () => {
+    let returnLobbyOnNext = false;
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/action')) {
+        return jsonRes({
+          state: makeState({ phase: 'lobby', version: 3 }),
+          notice: 'Returned to lobby!',
+        });
+      }
+      if (returnLobbyOnNext) {
+        return jsonRes({ joined: true, state: makeState({ phase: 'lobby', version: 2 }) });
+      }
+      if (fetchMock.mock.calls.length === 1) {
+        return jsonRes({ joined: true, state: makeState({ phase: 'finished', version: 1 }) });
+      }
+      return notModifiedRes();
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    saveRoomSession('ABCD', { playerId: 'p1', playerSecret: 'sec1' });
+
+    const { result, unmount } = renderHook(() => useRoomPoll('ABCD'));
+    await flushAsync();
+    expect(result.current.state?.phase).toBe('finished');
+    expect(result.current.pollPausedReason).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Does not poll before 15s
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(14_999);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Advance remaining 105s to reach 120s total -> pauses with reason 'finished'
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(105_000);
+    });
+    expect(result.current.pollPausedReason).toBe('finished');
+    const pausedCalls = fetchMock.mock.calls.length;
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000);
+    });
+    expect(fetchMock.mock.calls.length).toBe(pausedCalls);
+
+    // visibilitychange resumes immediately even from finished pause
+    setDocumentHidden(false);
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      for (let i = 0; i < 6; i++) {
+        await Promise.resolve();
+      }
+    });
+    expect(result.current.pollPausedReason).toBeNull();
+    expect(fetchMock.mock.calls.length).toBe(pausedCalls + 1);
+
+    // Wait 2 min again to pause, then host clicks play_again -> clears pause and resumes lobby polling at 5s
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(120_000);
+    });
+    expect(result.current.pollPausedReason).toBe('finished');
+
+    await act(async () => {
+      const ok = await result.current.runAction({ type: 'play_again' });
+      expect(ok).toBe(true);
+    });
+    expect(result.current.state?.phase).toBe('lobby');
+    expect(result.current.pollPausedReason).toBeNull();
+    const afterPlayAgainCalls = fetchMock.mock.calls.length;
+
+    returnLobbyOnNext = true;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(fetchMock.mock.calls.length).toBe(afterPlayAgainCalls + 1);
+
+    unmount();
+  });
+
+  it('applies exponential error backoff (2s..30s), pauses after 8 consecutive failures without reconnecting toast, and recovers on refreshNow', async () => {
+    let shouldFail = false;
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => {
+      if (fetchMock.mock.calls.length === 1) {
+        return jsonRes({ joined: true, state: makeState({ phase: 'playing', version: 1 }) });
+      }
+      if (shouldFail) {
+        throw new TypeError('Offline');
+      }
+      return notModifiedRes();
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    saveRoomSession('ABCD', { playerId: 'p1', playerSecret: 'sec1' });
+
+    const { result, unmount } = renderHook(() => useRoomPoll('ABCD'));
+    await flushAsync();
+    shouldFail = true;
+
+    // Failure #1 after 1750ms -> schedules 2000ms
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1750);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(result.current.errorMessage).toMatch(/reconnecting/i);
+    expect(result.current.pollPausedReason).toBeNull();
+
+    const expectedDelays = [2000, 4000, 8000, 16000, 30000, 30000, 30000];
+    for (let i = 0; i < expectedDelays.length; i++) {
+      const callsBefore = fetchMock.mock.calls.length;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(expectedDelays[i] - 1);
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(callsBefore);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1);
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(callsBefore + 1);
+    }
+
+    // After failure #8 -> paused with reason 'error', no reconnecting toast, no further retries
+    expect(fetchMock).toHaveBeenCalledTimes(9);
+    expect(result.current.pollPausedReason).toBe('error');
+    expect(result.current.errorMessage).toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(120_000);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(9);
+
+    // Recover via refreshNow -> clears pause and restores 1750ms playing polling
+    shouldFail = false;
+    await act(async () => {
+      await result.current.refreshNow();
+    });
+    expect(result.current.pollPausedReason).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(10);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1750);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(11);
+
+    unmount();
+  });
+
+  it('does not trigger poll error backoff when runAction fails with a domain error', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonRes({ joined: true, state: makeState({ phase: 'playing', version: 1 }) }))
+      .mockResolvedValueOnce(jsonRes({ code: 'INVALID_MOVE', error: 'Wait your turn.' }, 400))
+      .mockResolvedValueOnce(notModifiedRes());
+    vi.stubGlobal('fetch', fetchMock);
+    saveRoomSession('ABCD', { playerId: 'p1', playerSecret: 'sec1' });
+
+    const { result, unmount } = renderHook(() => useRoomPoll('ABCD'));
+    await flushAsync();
+
+    await act(async () => {
+      const ok = await result.current.runAction({ type: 'spin' });
+      expect(ok).toBe(false);
+    });
+    expect(result.current.errorMessage).toBe('Wait your turn.');
+    expect(result.current.pollPausedReason).toBeNull();
+
+    // Still polls at 1750ms (NOT 2000ms error backoff)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1750);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    unmount();
+  });
+
+  it('resets paused state and backoff clocks when switching roomCode', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('/AAAA')) {
+        if (fetchMock.mock.calls.length === 1) {
+          return jsonRes({ joined: true, state: makeState({ code: 'AAAA', phase: 'finished', version: 1 }) });
+        }
+        return notModifiedRes();
+      }
+      return jsonRes({ joined: true, state: makeState({ code: 'BBBB', phase: 'playing', version: 1 }) });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    saveRoomSession('AAAA', { playerId: 'p1', playerSecret: 'secA' });
+    saveRoomSession('BBBB', { playerId: 'p1', playerSecret: 'secB' });
+
+    const { result, rerender, unmount } = renderHook(
+      ({ code }: { code: string }) => useRoomPoll(code),
+      { initialProps: { code: 'AAAA' } },
+    );
+    await flushAsync();
+
+    // Let room AAAA pause on finished after 2 minutes
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(120_000);
+    });
+    expect(result.current.pollPausedReason).toBe('finished');
+
+    // Switching to room BBBB clears paused reason and polls BBBB at 1750ms
+    rerender({ code: 'BBBB' });
+    await flushAsync();
+    expect(result.current.state?.code).toBe('BBBB');
+    expect(result.current.pollPausedReason).toBeNull();
+
+    const callsAfterSwitch = fetchMock.mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1750);
+    });
+    expect(fetchMock.mock.calls.length).toBe(callsAfterSwitch + 1);
 
     unmount();
   });
